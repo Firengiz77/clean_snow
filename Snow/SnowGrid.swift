@@ -28,6 +28,8 @@ final class SnowGrid {
     let blocked: [Bool]
     /// Hələ sürüşə bilən sahə.
     private(set) var active: CellRect?
+    /// Görüntünün hələ oxumadığı dəyişiklik.
+    private var changed: CellRect?
     private var slidePhase = 0
 
     init(config: SnowConfig = SnowConfig(), isBlocked: (SIMD2<Float>) -> Bool = { _ in false }) {
@@ -93,6 +95,7 @@ final class SnowGrid {
                 kind[i] = kindAt(p)
             }
         }
+        markChanged(CellRect(minX: 0, maxX: columns - 1, minY: 0, maxY: rows - 1))
     }
 
     func set(_ value: Float, x: Int, y: Int) {
@@ -121,7 +124,18 @@ final class SnowGrid {
         return true
     }
 
-    func activate(_ r: CellRect) { active = active?.union(r) ?? r }
+    func activate(_ r: CellRect) {
+        active = active?.union(r) ?? r
+        markChanged(r)
+    }
+
+    private func markChanged(_ r: CellRect) { changed = changed?.union(r) ?? r }
+
+    /// Son çağırışdan bəri dəyişən sahə.
+    func takeChanges() -> CellRect? {
+        defer { changed = nil }
+        return changed.flatMap(clamped)
+    }
 
     // MARK: Hərəkət
 
@@ -131,6 +145,8 @@ final class SnowGrid {
         thickness[from] = 0
         disturbed[from] = true
         disturbed[to] = true
+        let a = (from % columns, from / columns), b = (to % columns, to / columns)
+        activate(CellRect(minX: min(a.0, b.0), maxX: max(a.0, b.0), minY: min(a.1, b.1), maxY: max(a.1, b.1)))
     }
 
     /// Çox dik yerlərdə qarı aşağı qonşuya axıdır. `wall` xanaları (tiyə) keçilməzdir.
@@ -170,6 +186,7 @@ final class SnowGrid {
                 }
             }
             active = next
+            if let next { markChanged(next) }
         }
     }
 }

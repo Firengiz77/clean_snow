@@ -24,12 +24,24 @@ struct HUDView: View {
             .background(.black.opacity(0.55), in: .capsule)
             .padding(.horizontal, 12)
             Spacer()
+            if session.isFirstPerson, session.phase == .playing {
+                Button { session.isShovelRaised.toggle() } label: {
+                    Label(session.isShovelRaised ? "Kürəyi endir" : "Kürəyi qaldır",
+                          systemImage: session.isShovelRaised ? "arrow.down" : "arrow.up")
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(.black.opacity(0.55))
+                .frame(maxWidth: .infinity, alignment: .trailing)
+                .padding(.horizontal, 14)
+            }
             if let item = session.pendingItem {
                 ItemCard(item: item) { session.decide(item, sell: $0) }
             } else if session.phase == .morning {
                 hint("Səhər açılır, adamlar yola çıxır")
             } else if session.showsHint {
-                hint("Qarı yaşıl sahələrə tök. Maşının üstündəki qarı barmaqla kənara it.")
+                hint(session.isFirstPerson
+                    ? "Barmağı yuxarı sürüşdür: irəli. Yana: dön. Aşağı: geri. Qarı yaşıl sahələrə tök, maşının qarını barmaqla it."
+                    : "Qarı yaşıl sahələrə tök. Maşının üstündəki qarı barmaqla kənara it.")
             }
         }
         .padding(.bottom, 8)

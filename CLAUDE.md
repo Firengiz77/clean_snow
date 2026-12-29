@@ -6,7 +6,7 @@ iPhone üçün 3D oyun. Oyunçu gecə 04:00-dan 07:00-a qədər küçənin qarı
 ## Texnologiya
 
 - Swift 6, SwiftUI (menyular), RealityKit (`ARView`, `cameraMode: .nonAR`, kamera icazəsi istənmir), Metal
-- iOS 18+, yalnız iPhone, yalnız portret, kamera yuxarıdan maili baxır
+- iOS 18+, yalnız iPhone, yalnız portret. Kamera əsasən oyunçunun gözündəndir (əllər və kürək görünür), ayarlardan yuxarıdan baxışa keçir
 - Kənar kitabxana yoxdur. API-dən əmin deyilsənsə, Apple sənədlərini yoxla.
 - `.xcodeproj` git-də saxlanmır, `project.yml`-dən yaradılır.
 

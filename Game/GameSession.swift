@@ -18,6 +18,10 @@ final class GameSession {
 
     let layout: StreetLayout
     let rules: NightRules
+    /// Gözdən baxış. Yuxarıdan baxışa keçəndə idarə də dəyişir.
+    var isFirstPerson = false { didSet { if oldValue != isFirstPerson { applyMode() } } }
+    /// Gözdən baxışda kürəyi qaldırıb qarın üstündən keçmək üçün.
+    var isShovelRaised = false { didSet { world.isRaised = isShovelRaised } }
     @ObservationIgnored private(set) var world: SnowWorld
     @ObservationIgnored private(set) var roofs: [RoofSnow] = []
     @ObservationIgnored private(set) var walkers: [Walker] = []
@@ -50,6 +54,8 @@ final class GameSession {
         world = SnowWorld(layout: layout)
         clock = GameClock(rules: rules)
         roofs = layout.cars.map { RoofSnow(car: $0, rules: rules) }
+        isShovelRaised = false
+        applyMode()
         items = Self.hideItems(layout: layout, grid: world.grid, using: &random)
         walkers = []
         result = nil
@@ -76,7 +82,25 @@ final class GameSession {
         items[i].state = sell ? .sold : .returned
     }
 
+    private func applyMode() {
+        world.touchUp()
+        world.isDriving = isFirstPerson
+        if !isFirstPerson { world.touchUp() }
+    }
+
     // MARK: Toxunuş
+
+    /// Gözdən baxışda barmağın sürüşməsi: x dönmə, y irəli/geri.
+    func steer(_ input: SIMD2<Float>) {
+        guard phase == .playing, !isPaused else { return }
+        world.steer = simd_clamp(input, SIMD2(repeating: -1), SIMD2(repeating: 1))
+    }
+
+    /// Yaxındakı maşının qarını göstərilən tərəfə itələyir.
+    func pushRoof(car: Int, swipe: SIMD2<Float>) {
+        guard phase == .playing, !isPaused else { return }
+        _ = roofs[car].push(swipe, on: world.grid, rules: rules)
+    }
 
     /// `ground` yerdəki, `roof` maşın damı hündürlüyündəki nöqtədir.
     func touchBegan(ground: SIMD2<Float>, roof: SIMD2<Float>) {
@@ -153,6 +177,8 @@ final class GameSession {
     }
 
     private func finish() {
+        var rules = rules
+        if isFirstPerson { rules.starPercents = rules.walkingStarPercents }
         result = NightResult(percent: percent, items: items, someoneSlipped: walkers.contains { $0.slipAt != nil }, rules: rules)
         phase = .result
     }

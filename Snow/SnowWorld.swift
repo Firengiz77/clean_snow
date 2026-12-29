@@ -5,6 +5,10 @@ struct SnowWorld {
     let grid: SnowGrid
     private(set) var shovel: Shovel
     var target: SIMD2<Float>?
+    /// Gözdən baxışda oyunçu yeriyir, yuxarıdan baxışda kürək barmağın altına gedir.
+    var isDriving = false
+    var steer: SIMD2<Float> = .zero
+    var isRaised = false
 
     init(layout: StreetLayout, config: SnowConfig = SnowConfig()) {
         let obstacles = layout.cars + layout.houses
@@ -23,11 +27,16 @@ struct SnowWorld {
 
     mutating func touchUp() {
         target = nil
-        shovel.lift(from: grid)
+        steer = .zero
+        if !isDriving { shovel.lift(from: grid) }
     }
 
     mutating func update(dt: Float) {
-        shovel.update(dt: dt, target: target, on: grid)
+        if isDriving {
+            shovel.drive(dt: dt, input: steer, isRaised: isRaised, on: grid)
+        } else {
+            shovel.update(dt: dt, target: target, on: grid)
+        }
         grid.slide(passes: grid.config.slidePassesPerFrame, wall: shovel.isDown ? shovel.bladeCells(on: grid) : [])
     }
 }

@@ -6,11 +6,15 @@ import UIKit
 final class StreetScene {
     let root = AnchorEntity(world: .zero)
     let camera = PerspectiveCamera()
-    let shovel = Entity()
+    let shovel: ShovelModel
+    private var flatSnow: Entity?
+    private var surface: SnowSurface?
+    private var lift: Float = 0
     let layout: StreetLayout
 
     init(layout: StreetLayout) {
         self.layout = layout
+        shovel = ShovelModel(bodyReach: SnowConfig().bodyReach)
         camera.camera.fieldOfViewInDegrees = CameraRig.fovDegrees
         camera.camera.fieldOfViewOrientation = .vertical
         root.addChild(camera)
@@ -18,32 +22,48 @@ final class StreetScene {
         buildGround()
         buildHouses()
         buildCars()
-        buildShovel()
+        root.addChild(shovel.root)
+        buildSurroundings()
         buildDumpSigns()
     }
 
     /// Qarın rəng xəritəsini göstərən düz səth.
-    func showSnow(_ map: SnowColorMap) {
+    func showSnow(_ map: SnowColorMap, grid: SnowGrid) {
         let size = layout.bounds.size
         var material = UnlitMaterial(applyPostProcessToneMap: false)
         material.color = .init(texture: .init(map.texture))
         let plane = ModelEntity(mesh: .generatePlane(width: size.x, depth: size.y), materials: [material])
         plane.position = [layout.bounds.center.x, 0.005, layout.bounds.center.y]
         root.addChild(plane)
+        flatSnow = plane
+        if let surface = SnowSurface(grid: grid, map: map) {
+            root.addChild(surface.entity)
+            self.surface = surface
+        }
     }
 
-    func moveShovel(to p: SIMD2<Float>, heading: SIMD2<Float>, isDown: Bool) {
-        shovel.position = [p.x, isDown ? 0 : 0.25, p.y]
-        shovel.orientation = simd_quatf(angle: atan2(-heading.x, -heading.y), axis: [0, 1, 0])
+    func updateSnow(_ grid: SnowGrid, changed: CellRect) {
+        surface?.update(from: grid, rect: changed)
     }
 
-    func apply(_ rig: CameraRig) {
-        camera.look(at: rig.target, from: rig.eye, relativeTo: nil)
+    /// `sway` yerişdə və ağır yükdə əllərin yüngül tərpənməsidir.
+    func moveShovel(to p: SIMD2<Float>, heading: SIMD2<Float>, isDown: Bool, sway: Float, dt: Float) {
+        lift += ((isDown ? 0 : 1) - lift) * (1 - exp(-dt / 0.1))
+        shovel.root.position = [p.x, lift * 0.3 + (isDown ? 0 : sway), p.y]
+        shovel.root.orientation = simd_quatf(angle: atan2(-heading.x, -heading.y), axis: [0, 1, 0])
+            * simd_quatf(angle: lift * 0.05 + sway * 0.4, axis: [1, 0, 0])
     }
 
-    /// Vizual addımlar (step 4) buradan açılıb-bağlanacaq. 0-da kutular qalır.
+    func apply(_ pose: ViewPose) {
+        camera.look(at: pose.eye + pose.forward, from: pose.eye, relativeTo: nil)
+        camera.camera.fieldOfViewInDegrees = pose.fovDegrees
+    }
+
+    /// Vizual addımlar (step 4) buradan açılıb-bağlanır. 0: düz rəngli qar, 1: həqiqi hündürlük.
     func apply(visualStep: Int) {
-        root.name = "VISUAL_STEP \(visualStep)"
+        let isRaised = visualStep >= 1 && surface != nil
+        surface?.entity.isEnabled = isRaised
+        flatSnow?.isEnabled = !isRaised
     }
 
     static func box(_ size: SIMD3<Float>, _ color: UIColor, at position: SIMD3<Float>, corner: Float = 0) -> ModelEntity {
@@ -79,12 +99,17 @@ final class StreetScene {
             let isRight = dump.center.x > 0
             let x = isRight ? dump.maxX - 0.15 : dump.minX + 0.4
             for z in isRight ? [-7, 0, 7] as [Float] : [dump.center.y] {
-                root.addChild(Self.box([0.08, 1.7, 0.08], .gray, at: [x, 0.85, z]))
-                root.addChild(Self.box([0.85, 0.5, 0.06], UIColor(red: 0.05, green: 0.45, blue: 0.35, alpha: 1), at: [x - (isRight ? 0.3 : 0), 1.8, z]))
+                let sign = Entity()
+                sign.position = [x, 0, z]
+                // Üzü küçəyə tərəf çəpəki.
+                sign.orientation = simd_quatf(angle: isRight ? -.pi / 4 : .pi / 4, axis: [0, 1, 0])
+                sign.addChild(Self.box([0.08, 1.7, 0.08], .gray, at: [0, 0.85, 0]))
+                sign.addChild(Self.box([0.85, 0.5, 0.06], UIColor(red: 0.05, green: 0.45, blue: 0.35, alpha: 1), at: [0, 1.8, 0]))
                 let mesh = MeshResource.generateText("QAR", extrusionDepth: 0.01, font: .boldSystemFont(ofSize: 0.3))
                 let text = ModelEntity(mesh: mesh, materials: [UnlitMaterial(color: .white)])
-                text.position = [x - (isRight ? 0.3 : 0) - mesh.bounds.center.x, 1.8 - mesh.bounds.center.y, z + 0.04]
-                root.addChild(text)
+                text.position = [-mesh.bounds.center.x, 1.8 - mesh.bounds.center.y, 0.04]
+                sign.addChild(text)
+                root.addChild(sign)
             }
         }
     }
@@ -121,13 +146,49 @@ final class StreetScene {
         }
     }
 
-    /// Kürəyin ağzı yerli -z tərəfə baxır, mərkəzi tiyənin ön kənarıdır.
-    private func buildShovel() {
-        let blade = Self.box([1.6, 0.4, 0.08], .systemBlue, at: [0, 0.2, 0.05])
-        let handle = Self.box([0.08, 0.08, 1.7], .brown, at: [0, 0.75, 0.8])
-        handle.orientation = simd_quatf(angle: -0.6, axis: [1, 0, 0])
-        shovel.addChild(blade)
-        shovel.addChild(handle)
-        root.addChild(shovel)
+    /// Göz səviyyəsindən küçənin ardı boş qalmasın: uzaq yer, evlər və fənərlər.
+    private func buildSurroundings() {
+        let b = layout.bounds
+        let snow = UIColor(red: 0.42, green: 0.5, blue: 0.64, alpha: 1)
+        // Küçənin özünü örtməyən dörd zolaq.
+        slab(GroundRect(minX: -40, maxX: b.minX, minZ: -50, maxZ: 50), snow, top: 0.08)
+        slab(GroundRect(minX: b.maxX, maxX: 40, minZ: -50, maxZ: 50), snow, top: 0.08)
+        slab(GroundRect(minX: b.minX, maxX: b.maxX, minZ: -50, maxZ: b.minZ), snow, top: 0.08)
+        slab(GroundRect(minX: b.minX, maxX: b.maxX, minZ: b.maxZ, maxZ: 50), snow, top: 0.08)
+
+        let glow = UnlitMaterial(color: UIColor(red: 1, green: 0.76, blue: 0.4, alpha: 1))
+        func house(_ c: SIMD2<Float>, _ size: SIMD3<Float>, _ shade: CGFloat, facing: SIMD2<Float>) {
+            root.addChild(Self.box(size, UIColor(red: shade, green: shade * 1.05, blue: shade * 1.3, alpha: 1), at: [c.x, size.y / 2, c.y]))
+            root.addChild(Self.box([size.x + 0.3, 0.25, size.z + 0.3], UIColor(white: 0.75, alpha: 1), at: [c.x, size.y + 0.12, c.y]))
+            let along = SIMD2<Float>(-facing.y, facing.x)
+            let front = c + facing * (abs(dot(facing, [size.x, size.z])) / 2 + 0.02)
+            for (n, shift) in [-1.6, 0, 1.6].enumerated() where (Int(c.x * 3 + c.y) + n) % 3 != 0 {
+                let p = front + along * Float(shift)
+                let w = Self.box(facing.x != 0 ? [0.05, 0.9, 0.8] : [0.8, 0.9, 0.05], .yellow, at: [p.x, 1.9, p.y])
+                w.model?.materials = [glow]
+                root.addChild(w)
+            }
+        }
+        for (i, z) in stride(from: Float(-21), through: 21, by: 7).enumerated() {
+            house([10.5, z], [4, 3.4 + Float(i % 3) * 0.9, 5.4], 0.2 + CGFloat(i % 2) * 0.05, facing: [-1, 0])
+        }
+        for (i, x) in [Float(-9), -2.5, 4].enumerated() {
+            house([x, -22], [5.6, 4 + Float(i % 2) * 1.4, 4], 0.22, facing: [0, 1])
+            house([x, 22], [5.6, 4 + Float((i + 1) % 2) * 1.2, 4], 0.22, facing: [0, -1])
+        }
+        for z: Float in [-10.5, -3.5, 3.5, 10.5] {
+            let x = b.maxX + 0.25
+            root.addChild(ShovelModel.limb([x, 0, z], [x, 4, z], 0.05, .darkGray))
+            root.addChild(ShovelModel.limb([x, 4, z], [x - 1.1, 4.1, z], 0.035, .darkGray))
+            let bulb = Self.box([0.4, 0.1, 0.22], .white, at: [x - 1.1, 4.05, z], corner: 0.04)
+            bulb.model?.materials = [UnlitMaterial(color: UIColor(red: 1, green: 0.87, blue: 0.65, alpha: 1))]
+            root.addChild(bulb)
+            let lamp = PointLight()
+            lamp.light.color = UIColor(red: 1, green: 0.78, blue: 0.5, alpha: 1)
+            lamp.light.intensity = 22000
+            lamp.light.attenuationRadius = 9
+            lamp.position = [x - 1.1, 3.8, z]
+            root.addChild(lamp)
+        }
     }
 }

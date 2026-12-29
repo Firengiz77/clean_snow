@@ -18,6 +18,8 @@ struct Shovel {
     private(set) var heading: SIMD2<Float> = [0, -1]
     private(set) var isDown = false
     private(set) var contact = ShovelContact()
+    private var walk: Float = 0
+    private var spin: Float = 0
     let config: SnowConfig
 
     init(position: SIMD2<Float>, config: SnowConfig) {
@@ -69,6 +71,67 @@ struct Shovel {
             sweep(on: grid)
         }
         contact.speed = length(position - start) / dt
+    }
+
+    // MARK: Gözdən idarə
+
+    /// Kürəyi tutan adamın durduğu yer.
+    var body: SIMD2<Float> { position - heading * config.bodyReach }
+
+    /// `input.y` irəli/geri, `input.x` sağa/sola (-1...1). Geri gedəndə kürək qalxır.
+    mutating func drive(dt rawDt: Float, input: SIMD2<Float>, isRaised: Bool, on grid: SnowGrid) {
+        let dt = min(max(rawDt, 0), config.maxFrameTime)
+        guard dt > 0 else { return }
+        if isRaised || input.y < -0.1 { lift(from: grid) } else if input.y > 0.1 { isDown = true }
+
+        contact = ShovelContact(load: isDown ? measureLoad(on: grid) : 0)
+        let weight = 1 + contact.load / config.bodyHeavyLoad
+        let ease = 1 - exp(-dt / config.walkEase)
+        walk += (input.y * (input.y > 0 ? config.walkSpeed / weight : config.backSpeed) - walk) * ease
+        spin += (input.x * config.bodyTurnRate / weight.squareRoot() - spin) * ease
+
+        // Dönəndə tiyənin ucu ən uzağa gedir, alt-addım ona görə seçilir.
+        let reach = config.bodyReach + config.bladeWidth / 2
+        let travel = max(abs(walk), abs(spin) * reach) * dt
+        guard travel > 1e-5 else { return }
+        let count = max(1, Int((travel / (config.cellSize * config.maxSubstepCells)).rounded(.up)))
+        let start = position
+        for _ in 0..<count {
+            swing(spin * dt / Float(count), on: grid)
+            step(walk * dt / Float(count), on: grid)
+            if isDown { sweep(on: grid) }
+        }
+        contact.speed = length(position - start) / dt
+    }
+
+    private func stands(_ p: SIMD2<Float>, _ h: SIMD2<Float>, _ grid: SnowGrid) -> Bool {
+        fits(p, h, grid) && (bodyFits(p - h * config.bodyReach, grid) || !bodyFits(body, grid))
+    }
+
+    private func bodyFits(_ p: SIMD2<Float>, _ grid: SnowGrid) -> Bool {
+        let r = config.bodyRadius
+        return [SIMD2(r, 0), SIMD2(-r, 0), SIMD2(0, r), SIMD2(0, -r)].allSatisfy { grid.freeIndex(at: p + $0) != nil }
+    }
+
+    /// Bədən yerində dönür. Yer yoxdursa bir az geri çəkilir və ya tiyənin ətrafında dolanır ki, ilişib qalmasın.
+    private mutating func swing(_ angle: Float, on grid: SnowGrid) {
+        guard abs(angle) > 1e-6 else { return }
+        let h = normalize(SIMD2<Float>(heading.x * cos(angle) - heading.y * sin(angle), heading.x * sin(angle) + heading.y * cos(angle)))
+        let back = heading * config.cellSize * config.maxSubstepCells
+        for p in [body + h * config.bodyReach, body - back + h * config.bodyReach, position, position - back] where stands(p, h, grid) {
+            position = p
+            heading = h
+            return
+        }
+    }
+
+    /// Maneə çəpəkidirsə, onun boyunca sürüşür.
+    private mutating func step(_ amount: Float, on grid: SnowGrid) {
+        let move = heading * amount
+        for option in [move, SIMD2(move.x, 0), SIMD2(0, move.y)] where option != .zero && stands(position + option, heading, grid) {
+            position += option
+            return
+        }
     }
 
     // MARK: Hərəkət

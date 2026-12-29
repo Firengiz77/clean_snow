@@ -6,6 +6,10 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack {
             Form {
+                Picker("Kamera", selection: $settings.isFirstPerson) {
+                    Text("Gözdən").tag(true)
+                    Text("Yuxarıdan").tag(false)
+                }
                 Toggle("Səs", isOn: $settings.isSoundOn)
                 Toggle("Titrəyiş", isOn: $settings.isHapticsOn)
             }

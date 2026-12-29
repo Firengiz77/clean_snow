@@ -32,6 +32,18 @@ struct SnowConfig: Sendable {
     var turnRate: Float = 12
     /// Bundan yavaş hərəkətdə istiqamət dəyişmir ki, kürək yerində fırlanmasın.
     var minTurnSpeed: Float = 0.25
+    // Gözdən baxış: oyunçu kürəyin arxasında yeriyir.
+    /// Bədəndən tiyənin ön kənarına qədər.
+    var bodyReach: Float = 1.75
+    var bodyRadius: Float = 0.22
+    var walkSpeed: Float = 4.2
+    var backSpeed: Float = 3.8
+    var bodyTurnRate: Float = 2.8
+    /// Yeriyən adam bədəni ilə itələyir, ona görə yük onu az yavaşladır.
+    var bodyHeavyLoad: Float = 0.9
+    /// Yerişin sürətlənmə və dayanma yumşaqlığı.
+    var walkEase: Float = 0.12
+
     /// Bir alt-addım xananın yarısını keçmir, ona görə zolaqda boşluq qalmır.
     var maxSubstepCells: Float = 0.5
     var maxFrameTime: Float = 0.05

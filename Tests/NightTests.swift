@@ -210,4 +210,109 @@ struct NightTests {
         #expect(s.percent >= 60)
         #expect(abs(s.totalSnow - before) / before < 0.001)
     }
+
+    // MARK: Gözdən baxış
+
+    private func firstPerson(seed: UInt64 = 21) -> GameSession {
+        let s = GameSession()
+        s.isFirstPerson = true
+        s.startNight(seed: seed)
+        return s
+    }
+
+    @Test func walkingForwardClearsPathAndTurns() {
+        let s = firstPerson()
+        let start = s.world.shovel.position
+        s.steer([0, 1])
+        run(s, 2)
+        let straight = s.world.shovel
+        #expect(straight.position.y < start.y - 2 && abs(straight.position.x - start.x) < 0.01)
+        #expect(s.world.grid.thickness(at: straight.position + [0, 1]) < 0.02)
+        #expect(s.world.grid.thickness(at: straight.position + [0, -0.25]) > 0.2)
+        #expect(abs(distance(straight.body, straight.position) - 1.75) < 0.001)
+        s.steer([1, 0])
+        run(s, 0.4)
+        #expect(s.world.shovel.heading.x > 0.2)   // sağa çəkəndə sağa dönür
+        s.touchEnded()
+        run(s, 1)
+        let p = s.world.shovel.position
+        run(s, 1)
+        #expect(distance(p, s.world.shovel.position) < 0.01)
+    }
+
+    @Test func backingUpAndRaisedShovelLeaveSnowAlone() {
+        let s = firstPerson()
+        s.isShovelRaised = true
+        let before = s.world.grid.thickness
+        s.steer([0, 1])
+        run(s, 1.5)
+        s.isShovelRaised = false
+        s.steer([0.3, -1])
+        run(s, 1)
+        #expect(!s.world.shovel.isDown)
+        #expect(s.world.grid.thickness == before)
+    }
+
+    /// Təsadüfi gəzinti: qar itmir, bədən maşına girmir, oyunçu heç yerdə ilişib qalmır.
+    @Test func walkerNeverClipsOrGetsStuck() {
+        let s = firstPerson()
+        let total = s.totalSnow
+        var random = SeededRandom(seed: 4)
+        // Şəbəkə xanası qədər (yarısı 5 sm) dəqiqlik.
+        let obstacles = (layout.cars + layout.houses).map { $0.expanded(by: -0.05) }
+        for _ in 0..<60 {
+            s.steer([.random(in: -1...1, using: &random), .random(in: -0.6...1, using: &random)])
+            for _ in 0..<60 {
+                s.update(dt: 1 / 60)
+                let shovel = s.world.shovel
+                #expect(!obstacles.contains { $0.contains(shovel.position) || $0.contains(shovel.body) })
+            }
+            let p = s.world.shovel.position
+            s.steer([0.4, -1])
+            run(s, 0.7)
+            // Arxası divardırsa, irəli yol açıqdır.
+            if distance(p, s.world.shovel.position) < 0.1 { s.steer([-0.4, 1]); run(s, 0.7) }
+            #expect(distance(p, s.world.shovel.position) > 0.1)
+        }
+        #expect(abs(s.totalSnow - total) / total < 0.001)
+    }
+
+    /// Yeriyən bot da gecəni ulduzla bitirə bilir.
+    @Test func firstPersonNightIsWinnable() {
+        let s = firstPerson()
+        func go(_ to: SIMD2<Float>, raised: Bool, limit: Float) {
+            s.isShovelRaised = raised
+            var time: Float = 0
+            while s.phase == .playing, time < limit, distance(s.world.shovel.position, to) > 0.45 {
+                let shovel = s.world.shovel, d = to - shovel.body, h = shovel.heading
+                let angle = atan2(h.x * d.y - h.y * d.x, dot(h, d))
+                s.steer([angle * 2, abs(angle) < 0.5 ? 1 : 0])
+                s.update(dt: 1 / 30)
+                time += 1 / 30
+            }
+            s.steer([0, -1])
+            for _ in 0..<12 { s.update(dt: 1 / 30) }
+        }
+        // Maşınların yanını uzununa, sonra qalan yolu sıra-sıra: bir dəfə yuxarı, bir dəfə aşağı.
+        var up = true
+        while s.phase == .playing {
+            let way: Float = up ? -1 : 1
+            go([0.75, -9.3 * way], raised: true, limit: 5)
+            go([0.75, 11 * way], raised: false, limit: 10)
+            for i in 0..<17 {
+                let z = (10.8 - Float(i) * 1.35) * way
+                let byCar = layout.cars.contains { $0.expanded(by: 0.85).contains([2.5, z]) }
+                if byCar { go([0, z], raised: true, limit: 3); go([-3.2, z], raised: false, limit: 3) }
+                else { go([-1.0, z], raised: true, limit: 3); go([5.4, z], raised: false, limit: 5) }
+            }
+            up.toggle()
+        }
+        print("BOT gözdən faiz: \(s.percent)")
+        #expect(s.percent >= 50)
+        while s.phase == .morning {
+            if let item = s.pendingItem { s.decide(item, sell: false) }
+            s.update(dt: 1 / 30)
+        }
+        #expect((s.result?.stars ?? 0) >= 1)
+    }
 }

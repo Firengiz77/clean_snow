@@ -10,6 +10,7 @@ struct GameView: UIViewRepresentable {
     func makeUIView(context: Context) -> StreetARView { StreetARView(game: session) }
 
     func updateUIView(_ view: StreetARView, context: Context) {
+        session.isFirstPerson = settings.isFirstPerson
         view.street.apply(visualStep: settings.visualStep)
         view.setFeedback(sound: settings.isSoundOn, haptics: settings.isHapticsOn, isActive: isActive)
     }
@@ -25,6 +26,14 @@ final class StreetARView: ARView {
     private let haptics = HapticEngine()
     private var updates: (any Cancellable)?
     private var touch: UITouch?
+    private var stickOrigin = CGPoint.zero
+    /// Gözdən baxışda maşının qarına toxunan barmaq.
+    private var roofTouch: (car: Int, start: CGPoint)?
+    private var pose: ViewPose?
+    /// 0 yuxarıdan, 1 gözdən.
+    private var eyeBlend: Float = 0
+    private var stride: Float = 0
+    private var bobAmount: Float = 0
 
     init(game: GameSession) {
         self.game = game
@@ -37,7 +46,7 @@ final class StreetARView: ARView {
         scene.addAnchor(street.root)
         street.root.addChild(actors.root)
         accessibilityIdentifier = "street"
-        if let snowMap { street.showSnow(snowMap) }
+        if let snowMap { street.showSnow(snowMap, grid: game.world.grid) }
         updates = scene.subscribe(to: SceneEvents.Update.self) { [weak self] event in
             self?.tick(Float(event.deltaTime))
         }
@@ -50,7 +59,6 @@ final class StreetARView: ARView {
         super.layoutSubviews()
         guard bounds.height > 0 else { return }
         rig = CameraRig(aspect: Float(bounds.width / bounds.height), bounds: street.layout.bounds)
-        street.apply(rig)
     }
 
     func setFeedback(sound isSoundOn: Bool, haptics isHapticsOn: Bool, isActive: Bool) {
@@ -73,12 +81,71 @@ final class StreetARView: ARView {
             sound.thud()
             haptics.tap(intensity: 0.9, sharpness: 0.1)
         }
-        snowMap?.update(from: game.world.grid)
-        street.moveShovel(to: shovel.position, heading: shovel.heading, isDown: shovel.isDown)
+        if let changed = game.world.grid.takeChanges() {
+            snowMap?.update(from: game.world.grid)
+            street.updateSnow(game.world.grid, changed: changed)
+        }
+        moveView(shovel, speed: isPlaying ? shovel.contact.speed : 0, dt: dt)
         actors.update(from: game)
     }
 
+    private var showsEyes: Bool { game.isFirstPerson && (game.phase == .menu || game.phase == .playing) }
+
+    /// Səhər və nəticədə kamera yuxarı qalxır ki, bütün küçə görünsün.
+    private func moveView(_ shovel: Shovel, speed: Float, dt: Float) {
+        let goalBob: Float = UIAccessibility.isReduceMotionEnabled ? 0 : min(speed / 2, 1)
+        bobAmount += (goalBob - bobAmount) * (1 - exp(-dt / 0.15))
+        stride += dt * (4 + 3 * min(speed / 3, 1))
+        let bob = sin(stride) * 0.018 * bobAmount
+
+        let eyes = ViewPose.eyes(body: shovel.body, heading: shovel.heading, bob: bob)
+        let overhead = ViewPose(eye: rig.eye, forward: normalize(rig.target - rig.eye), fovDegrees: CameraRig.fovDegrees)
+        let blendGoal: Float = showsEyes ? 1 : 0
+        if pose == nil { eyeBlend = blendGoal }
+        let move = dt / 0.9
+        eyeBlend += min(max(blendGoal - eyeBlend, -move), move)
+        let t = eyeBlend * eyeBlend * (3 - 2 * eyeBlend)
+        let now = ViewPose.mix(overhead, eyes, t)
+        pose = now
+        street.apply(now)
+        street.shovel.arms.isEnabled = game.isFirstPerson && eyeBlend > 0.6
+        street.moveShovel(to: shovel.position, heading: shovel.heading, isDown: shovel.isDown,
+                          sway: sin(stride * 0.5) * 0.012 * bobAmount, dt: dt)
+    }
+
     // MARK: Toxunuş
+
+    /// Barmaq altında, əl çatan məsafədə, qarı hələ düşməmiş maşın.
+    private func roof(at p: CGPoint) -> Int? {
+        guard let pose else { return nil }
+        let ndc = SIMD2<Float>(Float(p.x / bounds.width) * 2 - 1, 1 - Float(p.y / bounds.height) * 2)
+        let ray = pose.ray(ndc: ndc, aspect: Float(bounds.width / bounds.height))
+        let hits = game.roofs.enumerated().compactMap { i, roof -> (Int, Float)? in
+            rayHit(origin: pose.eye, direction: ray, box: roof.car, height: StreetLayout.carHeight + 0.14).map { (i, $0) }
+        }
+        guard let near = hits.min(by: { $0.1 < $1.1 }), near.1 < 4.5, game.roofs[near.0].state == .resting else { return nil }
+        return near.0
+    }
+
+    private func dragged(to p: CGPoint) {
+        if let roofTouch {
+            let dx = Float(p.x - roofTouch.start.x), dy = Float(roofTouch.start.y - p.y)
+            guard dx * dx + dy * dy > 30 * 30 else { return }
+            let ahead = game.world.shovel.heading, right = SIMD2<Float>(-ahead.y, ahead.x)
+            game.pushRoof(car: roofTouch.car, swipe: right * dx + ahead * dy)
+            return
+        }
+        // Üzən çubuq: mərkəz barmaqdan `reach` nöqtədən artıq geri qalmır, istiqamət dərhal dəyişir.
+        let reach: CGFloat = 80
+        stickOrigin.x = min(max(stickOrigin.x, p.x - reach), p.x + reach)
+        stickOrigin.y = min(max(stickOrigin.y, p.y - reach), p.y + reach)
+        func axis(_ d: CGFloat) -> Float {
+            let v = Float(d / reach), dead: Float = 0.12
+            return abs(v) < dead ? 0 : (abs(v) - dead) / (1 - dead) * (v < 0 ? -1 : 1)
+        }
+        let turn = axis(p.x - stickOrigin.x)
+        game.steer([turn * abs(turn), axis(stickOrigin.y - p.y)])
+    }
 
     private func points(under touch: UITouch) -> (ground: SIMD2<Float>, roof: SIMD2<Float>)? {
         let p = touch.location(in: self)
@@ -88,19 +155,29 @@ final class StreetARView: ARView {
     }
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
-        guard touch == nil, let first = touches.first, let p = points(under: first) else { return }
+        guard touch == nil, let first = touches.first else { return }
+        if game.isFirstPerson {
+            touch = first
+            stickOrigin = first.location(in: self)
+            roofTouch = roof(at: stickOrigin).map { ($0, stickOrigin) }
+            return
+        }
+        guard let p = points(under: first) else { return }
         touch = first
         game.touchBegan(ground: p.ground, roof: p.roof)
     }
 
     override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
-        guard let touch, touches.contains(touch), let p = points(under: touch) else { return }
+        guard let touch, touches.contains(touch) else { return }
+        if game.isFirstPerson { return dragged(to: touch.location(in: self)) }
+        guard let p = points(under: touch) else { return }
         game.touchMoved(ground: p.ground, roof: p.roof)
     }
 
     override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
         guard let touch, touches.contains(touch) else { return }
         self.touch = nil
+        roofTouch = nil
         game.touchEnded()
     }
 

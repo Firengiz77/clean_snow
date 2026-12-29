@@ -16,7 +16,7 @@ final class GameUITests: XCTestCase {
 
     func testNightFromMenuToResult() {
         let app = XCUIApplication()
-        app.launchArguments = ["-nightSeconds", "45"]
+        app.launchArguments = ["-nightSeconds", "45", "-firstPerson", "NO"]
         app.launch()
         let start = app.buttons["Gecəyə başla"]
         XCTAssertTrue(start.waitForExistence(timeout: 20))
@@ -51,6 +51,27 @@ final class GameUITests: XCTestCase {
         capture("4-result")
         again.tap()
         XCTAssertEqual(app.staticTexts["percent"].label, "0%")
+    }
+
+    func testFirstPersonWalk() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-firstPerson", "YES", "-VISUAL_STEP", "1"]
+        app.launch()
+        XCTAssertTrue(app.buttons["Gecəyə başla"].waitForExistence(timeout: 20))
+        app.buttons["Gecəyə başla"].tap()
+        sleep(1)
+        capture("5-eyes")
+        func hold(_ to: CGVector, _ seconds: TimeInterval) {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.45, dy: 0.72))
+                .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: to), withVelocity: 900, thenHoldForDuration: seconds)
+        }
+        hold(CGVector(dx: 0.45, dy: 0.5), 2)
+        XCTAssertNotEqual(app.staticTexts["percent"].label, "0%")
+        capture("6-pushed")
+        hold(CGVector(dx: 0.45, dy: 0.9), 1)
+        capture("7-back")
+        hold(CGVector(dx: 0.75, dy: 0.6), 0.7)
+        capture("8-turned")
     }
 
     private func decideAll(_ app: XCUIApplication) -> Bool {

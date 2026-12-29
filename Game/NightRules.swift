@@ -7,6 +7,8 @@ struct NightRules: Sendable {
     /// Maşının ətrafında təmizlənməli olan zolaq.
     var carMargin: Float = 0.4
     var starPercents = [50, 75, 90]
+    /// Gözdən baxışda yeriməyə də vaxt gedir, hədlər aşağıdır.
+    var walkingStarPercents = [35, 55, 75]
     var respectPerStar = 5
     var slipPenalty = 5
     var roofSnowDepth: Float = 0.14

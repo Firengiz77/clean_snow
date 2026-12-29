@@ -12,6 +12,21 @@ struct SceneSetupTests {
         #expect(AppSettings(defaults: defaults).visualStep == 12)
     }
 
+    @Test func newInstallStartsInFirstPersonWithRaisedSnow() throws {
+        let defaults = try #require(UserDefaults(suiteName: "test-\(UUID().uuidString)"))
+        let settings = AppSettings(defaults: defaults)
+        #expect(settings.isFirstPerson && settings.visualStep == 1)
+        settings.visualStep = 0
+        #expect(AppSettings(defaults: defaults).visualStep == 0)
+    }
+
+    @Test func rayFindsCar() {
+        let car = GroundRect(minX: -1, maxX: 1, minZ: -5, maxZ: -3)
+        #expect(rayHit(origin: [0, 1, 0], direction: [0, 0, -1], box: car, height: 1.4) == 3)
+        #expect(rayHit(origin: [0, 1, 0], direction: [0, 0, 1], box: car, height: 1.4) == nil)
+        #expect(rayHit(origin: [3, 1, 0], direction: [0, 0, -1], box: car, height: 1.4) == nil)
+    }
+
     @Test(arguments: [Float(0.46), 0.5625, 0.75, 1])
     func streetFitsScreenAndTouchMapsBack(aspect: Float) throws {
         let bounds = StreetLayout.first.bounds
