@@ -3,12 +3,14 @@ import RealityKit
 import SwiftUI
 
 struct GameView: UIViewRepresentable {
-    let visualStep: Int
+    let settings: AppSettings
+    let isActive: Bool
 
     func makeUIView(context: Context) -> StreetARView { StreetARView(layout: .first) }
 
     func updateUIView(_ view: StreetARView, context: Context) {
-        view.street.apply(visualStep: visualStep)
+        view.street.apply(visualStep: settings.visualStep)
+        view.setFeedback(sound: settings.isSoundOn, haptics: settings.isHapticsOn, isActive: isActive)
     }
 }
 
@@ -17,6 +19,8 @@ final class StreetARView: ARView {
     private(set) var rig: CameraRig
     private var world: SnowWorld
     private let snowMap: SnowColorMap?
+    private let sound = SoundEngine()
+    private let haptics = HapticEngine()
     private var updates: (any Cancellable)?
     private var touch: UITouch?
 
@@ -45,8 +49,20 @@ final class StreetARView: ARView {
         street.apply(rig)
     }
 
+    func setFeedback(sound isSoundOn: Bool, haptics isHapticsOn: Bool, isActive: Bool) {
+        sound.setEnabled(isSoundOn && isActive)
+        haptics.setEnabled(isHapticsOn && isActive)
+        if isActive {
+            sound.resume()
+            haptics.resume()
+        }
+    }
+
     private func tick(_ dt: Float) {
         world.update(dt: dt)
+        let feel = ShovelFeel(world.shovel.contact)
+        sound.update(feel)
+        haptics.update(feel, dt: dt)
         snowMap?.update(from: world.grid)
         street.moveShovel(to: world.shovel.position, heading: world.shovel.heading, isDown: world.shovel.isDown)
     }

@@ -1,0 +1,125 @@
+import AVFoundation
+import Synchronization
+
+/// Əsas axından səs axınına kilidsiz ötürülən dəyərlər.
+private final class SoundParameters: Sendable {
+    private let speed = Atomic<UInt32>(0), load = Atomic<UInt32>(0)
+    private let fresh = Atomic<UInt32>(0), hard = Atomic<UInt32>(0), ice = Atomic<UInt32>(0)
+    private let on = Atomic<Bool>(false)
+
+    func store(_ f: ShovelFeel) {
+        speed.store(f.speed.bitPattern, ordering: .relaxed)
+        load.store(f.load.bitPattern, ordering: .relaxed)
+        fresh.store(f.fresh.bitPattern, ordering: .relaxed)
+        hard.store(f.hard.bitPattern, ordering: .relaxed)
+        ice.store(f.ice.bitPattern, ordering: .relaxed)
+    }
+
+    func setOn(_ value: Bool) { on.store(value, ordering: .relaxed) }
+    var isOn: Bool { on.load(ordering: .relaxed) }
+
+    var feel: ShovelFeel {
+        var f = ShovelFeel()
+        f.speed = Float(bitPattern: speed.load(ordering: .relaxed))
+        f.load = Float(bitPattern: load.load(ordering: .relaxed))
+        f.fresh = Float(bitPattern: fresh.load(ordering: .relaxed))
+        f.hard = Float(bitPattern: hard.load(ordering: .relaxed))
+        f.ice = Float(bitPattern: ice.load(ordering: .relaxed))
+        return f
+    }
+}
+
+@MainActor
+final class SoundEngine {
+    private let parameters = SoundParameters()
+    private var engine: AVAudioEngine?
+    private var observers: [Task<Void, Never>] = []
+    /// Oyunun səs istədiyi vəziyyət. Zəngdən sonra bərpa buna baxır.
+    private var wantsSound = false
+
+    var isRunning: Bool { engine?.isRunning ?? false }
+
+    init() {
+        observe(AVAudioSession.interruptionNotification) { engine, note in
+            engine.interruption(note)
+        }
+        observe(AVAudioSession.mediaServicesWereResetNotification) { engine, _ in engine.rebuild() }
+        observe(.AVAudioEngineConfigurationChange) { engine, _ in engine.rebuild() }
+    }
+
+    deinit { observers.forEach { $0.cancel() } }
+
+    func setEnabled(_ enabled: Bool) {
+        wantsSound = enabled
+        parameters.setOn(enabled)
+        if enabled { start() }
+    }
+
+    func update(_ feel: ShovelFeel) { parameters.store(feel) }
+
+    /// Tətbiq yenidən aktiv olanda da çağırılır: zəngin bitmə bildirişi bəzən gəlmir.
+    func resume() {
+        guard wantsSound, !isRunning else { return }
+        start()
+    }
+
+    private func observe(_ name: Notification.Name, _ action: @escaping @MainActor (SoundEngine, UInt?) -> Void) {
+        observers.append(Task { [weak self] in
+            let types = NotificationCenter.default.notifications(named: name)
+                .map { $0.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt }
+            for await type in types {
+                guard let self else { return }
+                action(self, type)
+            }
+        })
+    }
+
+    private func interruption(_ type: UInt?) {
+        if type == AVAudioSession.InterruptionType.ended.rawValue { resume() } else { engine?.pause() }
+    }
+
+    private func rebuild() {
+        engine?.stop()
+        engine = nil
+        resume()
+    }
+
+    private func start() {
+        do {
+            let session = AVAudioSession.sharedInstance()
+            // .ambient: səssiz rejimə hörmət edir, istifadəçinin musiqisini kəsmir.
+            try session.setCategory(.ambient, mode: .default)
+            try session.setActive(true)
+            let engine = self.engine ?? makeEngine()
+            self.engine = engine
+            if !engine.isRunning { try engine.start() }
+        } catch {
+            // Səs olmasa da oyun davam edir, növbəti resume() yenidən cəhd edir.
+            print("Səs başlamadı: \(error)")
+        }
+    }
+
+    private func makeEngine() -> AVAudioEngine {
+        let engine = AVAudioEngine()
+        let hardwareRate = engine.outputNode.outputFormat(forBus: 0).sampleRate
+        let rate = hardwareRate > 0 ? hardwareRate : 48_000
+        if let format = AVAudioFormat(standardFormatWithSampleRate: rate, channels: 1) {
+            let node = Self.makeNode(format: format, parameters: parameters)
+            engine.attach(node)
+            engine.connect(node, to: engine.mainMixerNode, format: format)
+        }
+        engine.prepare()
+        return engine
+    }
+
+    /// nonisolated: blok real vaxt axınında işləyir, MainActor-a bağlanmamalıdır.
+    private nonisolated static func makeNode(format: AVAudioFormat, parameters: SoundParameters) -> AVAudioSourceNode {
+        var synth = SnowSynth(sampleRate: format.sampleRate, seed: UInt32.random(in: 1...UInt32.max))
+        return AVAudioSourceNode(format: format) { _, _, _, list in
+            for buffer in UnsafeMutableAudioBufferListPointer(list) {
+                synth.render(into: UnsafeMutableBufferPointer<Float>(buffer), feel: parameters.feel, isOn: parameters.isOn)
+            }
+            return noErr
+        }
+    }
+}
