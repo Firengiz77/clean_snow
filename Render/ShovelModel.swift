@@ -8,46 +8,107 @@ final class ShovelModel {
     let root = Entity()
     /// Yuxarıdan baxanda bədən görünmür, ona görə qollar gizlədilir.
     let arms = Entity()
-    private let boxes = Entity()
+    private var boxes = Entity()
     private let boxArms = Entity()
-    private let model = Entity()
+    private var model = Entity()
     private var modelArms: Entity?
+    /// Qarüfürənin dönən borusu və onun oxu.
+    private let chute = Entity()
+    private var chuteAngle: Float = 0
+    private(set) var tool: Tool?
+    private var isModelled = false
 
     private static let handleStart = SIMD3<Float>(0, 0.14, 0.08)
     private static let handleEnd = SIMD3<Float>(0.03, 0.93, 1.2)
 
     init(bodyReach: Float) {
-        let steel = UIColor(red: 0.12, green: 0.34, blue: 0.62, alpha: 1)
-        boxes.addChild(StreetScene.box([1.6, 0.42, 0.04], steel, at: [0, 0.21, 0.04], corner: 0.015))
-        boxes.addChild(StreetScene.box([1.6, 0.05, 0.07], UIColor(white: 0.75, alpha: 1), at: [0, 0.025, 0.035], corner: 0.01))
-        boxes.addChild(StreetScene.box([1.6, 0.04, 0.09], steel, at: [0, 0.42, 0.05], corner: 0.015))
-        for x: Float in [-0.5, 0.5] {
-            boxes.addChild(Self.limb([x, 0.3, 0.06], point(0.16), 0.014, .darkGray))
-        }
-        boxes.addChild(Self.limb(Self.handleStart, Self.handleEnd, 0.024, UIColor(red: 0.5, green: 0.32, blue: 0.17, alpha: 1)))
-        boxes.addChild(Self.limb(Self.handleEnd + [-0.07, 0, 0], Self.handleEnd + [0.07, 0, 0], 0.018, UIColor(white: 0.1, alpha: 1)))
-
         // Sol əl sapın ortasında, sağ əl ucunda.
         addArm(hand: point(0.4), shoulder: [-0.34, 1.25, bodyReach + 0.05], isLeft: true)
         addArm(hand: point(0.94), shoulder: [0.4, 1.2, bodyReach + 0.1], isLeft: false)
-        root.addChild(boxes)
-        root.addChild(model)
         root.addChild(arms)
         arms.addChild(boxArms)
-        if let shovel = ModelLibrary.clone(.shovel), let hands = ModelLibrary.clone(.arms) {
-            model.addChild(shovel)
-            arms.addChild(hands)
-            modelArms = hands
-        }
-        apply(isModelled: false)
+        chute.position = [0, 0, 0.24]
+        show(.shovel)
     }
 
+    /// Əldəki aləti dəyişir. Dəyişibsə true qaytarır: yeni model işıq və material istəyir.
+    @discardableResult
+    func show(_ tool: Tool) -> Bool {
+        guard tool != self.tool else { return false }
+        self.tool = tool
+        boxes.removeFromParent()
+        model.removeFromParent()
+        modelArms?.removeFromParent()
+        chute.children.removeAll()
+        chute.removeFromParent()
+        boxes = Self.makeBoxes(tool)
+        model = Entity()
+        root.addChild(boxes)
+        root.addChild(model)
+        let names = ModelLibrary.tool(tool)
+        if let body = ModelLibrary.clone(names.body), let hands = ModelLibrary.clone(names.arms) {
+            model.addChild(body)
+            if tool == .blower, let pipe = ModelLibrary.clone(.chute) {
+                chute.addChild(pipe)
+                model.addChild(chute)
+            }
+            arms.addChild(hands)
+            modelArms = hands
+        } else {
+            modelArms = nil
+        }
+        apply(isModelled: isModelled)
+        return true
+    }
+
+    /// Borunun ağzı `heading`-ə baxan alətdə `target` nöqtəsinə tərəf yumşaq dönür.
+    func aim(at target: SIMD2<Float>, from p: SIMD2<Float>, heading: SIMD2<Float>, dt: Float) {
+        guard tool == .blower else { return }
+        let d = target - p, right = SIMD2<Float>(-heading.y, heading.x)
+        // Boru modeldə +z-ə (oyunçuya) baxır.
+        let goal = atan2(dot(d, right), -dot(d, heading))
+        let turn = atan2(sin(goal - chuteAngle), cos(goal - chuteAngle))
+        chuteAngle += turn * (1 - exp(-dt / 0.18))
+        chute.orientation = simd_quatf(angle: chuteAngle, axis: [0, 1, 0])
+    }
+
+    /// Borunun ağzının dünyadakı yeri.
+    var mouth: SIMD3<Float> { chute.convert(position: [0, 0.97, 0.22], to: nil) }
+
+    /// Qaldırılanda alətin yerdən hündürlüyü: qarüfürən yalnız burnunu qaldırır.
+    var raise: Float { tool == .blower ? 0.07 : 0.3 }
+
     func apply(isModelled: Bool) {
+        self.isModelled = isModelled
         let usesModel = isModelled && modelArms != nil
         boxes.isEnabled = !usesModel
         boxArms.isEnabled = !usesModel
         model.isEnabled = usesModel
         modelArms?.isEnabled = usesModel
+    }
+
+    /// VISUAL_STEP 0-1.
+    private static func makeBoxes(_ tool: Tool) -> Entity {
+        let boxes = Entity(), w = tool.config.bladeWidth
+        let color = switch tool {
+        case .shovel: UIColor(red: 0.12, green: 0.34, blue: 0.62, alpha: 1)
+        case .wide: UIColor(white: 0.55, alpha: 1)
+        case .breaker: UIColor(red: 0.55, green: 0.1, blue: 0.08, alpha: 1)
+        case .blower: UIColor(red: 0.85, green: 0.35, blue: 0.08, alpha: 1)
+        }
+        boxes.addChild(StreetScene.box([w, 0.42, 0.04], color, at: [0, 0.21, 0.04], corner: 0.015))
+        boxes.addChild(StreetScene.box([w, 0.05, 0.07], UIColor(white: 0.75, alpha: 1), at: [0, 0.025, 0.035], corner: 0.01))
+        boxes.addChild(StreetScene.box([w, 0.04, 0.09], color, at: [0, 0.42, 0.05], corner: 0.015))
+        for side: Float in [-1, 1] {
+            boxes.addChild(limb([side * w * 0.31, 0.3, 0.06], simd_mix(handleStart, handleEnd, SIMD3(repeating: 0.16)), 0.014, .darkGray))
+        }
+        if tool == .blower {
+            boxes.addChild(StreetScene.box([w, 0.5, 0.36], color, at: [0, 0.26, 0.2], corner: 0.03))
+            boxes.addChild(StreetScene.box([0.4, 0.5, 0.3], .darkGray, at: [0, 0.4, 0.62], corner: 0.03))
+        }
+        boxes.addChild(limb(handleStart, handleEnd, 0.024, UIColor(red: 0.5, green: 0.32, blue: 0.17, alpha: 1)))
+        boxes.addChild(limb(handleEnd + [-0.07, 0, 0], handleEnd + [0.07, 0, 0], 0.018, UIColor(white: 0.1, alpha: 1)))
+        return boxes
     }
 
     private func point(_ t: Float) -> SIMD3<Float> { simd_mix(Self.handleStart, Self.handleEnd, SIMD3(repeating: t)) }

@@ -96,4 +96,27 @@ struct ParticleTests {
             #expect(fall.flake(i, time: 3.01, center: [0, 0], size: size).position.y < a.position.y || a.position.y < 0.05)
         }
     }
+
+    /// Qarüfürənin dənələri hesabdakı qarın düşdüyü yerə enir.
+    @Test func jetLandsWhereSnowLands() {
+        let grid = SnowGrid(), snow = ThrownSnow(from: [0, 0], to: [4.8, 0.5], volume: 0.01, left: 0.8)
+        var spray = SnowSpray(), last: [SIMD3<Float>] = []
+        for _ in 0..<6 { spray.toss(snow, mouth: [0.2, 0.97, 0], dt: 1 / 60) }
+        #expect(spray.particles.count > 20 && spray.particles.allSatisfy(\.isJet))
+        while !spray.particles.isEmpty { last = spray.particles.map(\.position); spray.update(dt: 1 / 60, on: grid) }
+        #expect(!last.isEmpty && last.allSatisfy { distance(SIMD2($0.x, $0.z), snow.to) < 1.2 })
+    }
+
+    /// Qarüfürən işləyəndə şırnaq kəsilmir.
+    @Test func jetIsDenseWhileBlowing() {
+        var world = SnowWorld(layout: .first, config: Tool.blower.config), spray = SnowSpray()
+        world.isDriving = true
+        world.steer = [0, 1]
+        for _ in 0..<80 {
+            world.update(dt: 1 / 60)
+            spray.update(dt: 1 / 60, on: world.grid)
+            if let snow = world.thrown { spray.toss(snow, mouth: [world.shovel.position.x + 0.2, 0.97, world.shovel.position.y], dt: 1 / 60) }
+        }
+        #expect(spray.particles.count > 200)
+    }
 }

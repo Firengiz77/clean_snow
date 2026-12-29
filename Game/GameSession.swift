@@ -16,8 +16,14 @@ final class GameSession {
     /// Hər yeni gecədə artır ki, görüntü sıfırlansın.
     private(set) var nightID = 0
 
-    let layout: StreetLayout
-    let rules: NightRules
+    /// Hansı gecə, hansı alətlə.
+    private(set) var plan: NightPlan
+    private(set) var tool: Tool
+    private(set) var layout: StreetLayout
+    private(set) var rules: NightRules
+    /// Yalnız ilk gecədə.
+    private(set) var tutorial: Tutorial?
+    @ObservationIgnored private var dumped: Float = 0
     /// Gözdən baxış. Yuxarıdan baxışa keçəndə idarə də dəyişir.
     var isFirstPerson = false { didSet { if oldValue != isFirstPerson { applyMode() } } }
     /// Gözdən baxışda kürəyi qaldırıb qarın üstündən keçmək üçün.
@@ -33,10 +39,13 @@ final class GameSession {
     @ObservationIgnored private var sinceCheck: Float = 0
     @ObservationIgnored private var roofTouch: (car: Int, start: SIMD2<Float>)?
 
-    init(layout: StreetLayout = .first, rules: NightRules = NightRules()) {
+    init(plan: NightPlan = .practice, tool: Tool = .shovel, rules: NightRules = NightRules()) {
+        let layout = plan.layout, rules = rules.adapted(to: plan)
+        self.plan = plan
+        self.tool = tool
         self.layout = layout
         self.rules = rules
-        world = SnowWorld(layout: layout)
+        world = Self.makeWorld(plan, layout, tool)
         clock = GameClock(rules: rules)
         coverage = Coverage(grid: world.grid, layout: layout, rules: rules)
         roofs = layout.cars.map { RoofSnow(car: $0, rules: rules) }
@@ -46,21 +55,42 @@ final class GameSession {
     var pendingItem: LostItem? { items.first { $0.state == .found } }
 
     /// Yerdəki və hələ maşınların üstündə olan bütün qar.
-    var totalSnow: Double { roofs.reduce(world.grid.totalVolume) { $0 + Double($1.pendingVolume) } }
+    var totalSnow: Double { roofs.reduce(world.grid.totalVolume) { $0 + Double($1.pendingVolume) } + world.airborneVolume }
 
     /// Göyün vəziyyəti: 0 gecə, 1 səhər. Adamlar yola çıxanda artıq işıqlıdır.
     var dawn: Float { phase == .menu ? 0 : phase == .playing ? clock.dawn : 1 }
 
     func startNight() { startNight(seed: .random(in: 0 ... .max)) }
 
+    private static func makeWorld(_ plan: NightPlan, _ layout: StreetLayout, _ tool: Tool) -> SnowWorld {
+        var config = tool.config
+        config.initialThickness = plan.snow
+        let world = SnowWorld(layout: layout, config: config)
+        for step in plan.prints.flatMap(Footprints.steps) { world.grid.stamp(at: step.position, heading: step.heading) }
+        return world
+    }
+
+    func startNight(_ plan: NightPlan, tool: Tool, teaches: Bool = false, seed: UInt64 = .random(in: 0 ... .max)) {
+        self.plan = plan
+        self.tool = tool
+        layout = plan.layout
+        rules = rules.adapted(to: plan)
+        startNight(seed: seed)
+        tutorial = teaches ? Tutorial(isFirstPerson: isFirstPerson) : nil
+    }
+
+    /// Eyni gecəni eyni alətlə yenidən başladır.
     func startNight(seed: UInt64) {
         var random = SeededRandom(seed: seed)
-        world = SnowWorld(layout: layout)
+        world = Self.makeWorld(plan, layout, tool)
+        coverage = Coverage(grid: world.grid, layout: layout, rules: rules)
+        tutorial = nil
+        dumped = dumpVolume
         clock = GameClock(rules: rules)
         roofs = layout.cars.map { RoofSnow(car: $0, rules: rules) }
         isShovelRaised = false
         applyMode()
-        items = Self.hideItems(layout: layout, grid: world.grid, using: &random)
+        items = Self.hideItems(plan.items, layout: layout, grid: world.grid, using: &random)
         walkers = []
         result = nil
         roofTouch = nil
@@ -80,6 +110,23 @@ final class GameSession {
     }
 
     func resume() { isPaused = false }
+
+    /// Gecəni yarımçıq qoyub menyuya, ya da nəticədən menyuya.
+    func quit() {
+        touchEnded()
+        tutorial = nil
+        isPaused = false
+        phase = .menu
+    }
+
+    private var dumpVolume: Float {
+        let grid = world.grid
+        var sum: Float = 0
+        for y in 0..<grid.rows {
+            for x in 0..<grid.columns where layout.dumps.contains(where: { $0.contains(grid.center(x, y)) }) { sum += grid.thickness[y * grid.columns + x] }
+        }
+        return sum * grid.cellArea
+    }
 
     func decide(_ item: LostItem, sell: Bool) {
         guard let i = items.firstIndex(where: { $0.id == item.id && $0.state == .found }) else { return }
@@ -147,13 +194,16 @@ final class GameSession {
         landedRoofs = []
         guard !isPaused, phase == .playing || phase == .morning else { return }
         let dt = min(max(rawDt, 0), 0.25)
+        let before = world.shovel
+        world.snowRate = phase == .playing ? plan.fall / rules.duration : 0
         world.update(dt: dt)
         for i in roofs.indices where roofs[i].update(dt: dt, on: world.grid, rules: rules) { landedRoofs.append(i) }
 
         if phase == .playing {
             clock.advance(dt)
             if clockText != clock.text { clockText = clock.text }
-            if showsHint, clock.elapsed > min(7, rules.duration / 4) { showsHint = false }
+            teach(from: before, dt: dt)
+            if showsHint, clock.elapsed > min(9, rules.duration / 4) { showsHint = false }
             sinceCheck += dt
             if sinceCheck > 0.2 { sinceCheck = 0; check() }
             if clock.isOver { startMorning() }
@@ -161,6 +211,23 @@ final class GameSession {
             for i in walkers.indices { walkers[i].advance(dt) }
             if pendingItem == nil, walkers.allSatisfy({ $0.isDone(rules) }) { finish() }
         }
+    }
+
+    private func teach(from before: Shovel, dt: Float) {
+        guard let step = tutorial?.step else { return }
+        let now = world.shovel
+        var frame = Tutorial.Frame()
+        if now.isDown { frame.pushed = distance(before.position, now.position) }
+        frame.turned = abs(atan2(before.heading.x * now.heading.y - before.heading.y * now.heading.x, dot(before.heading, now.heading)))
+        if step == .dump, sinceCheck == 0 {
+            let volume = dumpVolume
+            frame.dumped = max(volume - dumped, 0)
+            dumped = volume
+        }
+        frame.didPushRoof = roofs.contains { $0.state != .resting }
+        tutorial?.advance(frame, dt: dt)
+        if tutorial?.step == .dump, step != .dump { dumped = dumpVolume }
+        if tutorial?.step == nil { tutorial = nil }
     }
 
     private func check() {
@@ -175,7 +242,7 @@ final class GameSession {
     #if DEBUG
     /// Şəkil üçün: əşyalar kürəyin yolunda gizlənir.
     func hideItemsAhead() {
-        items = LostItemKind.allCases.enumerated().map { i, kind in
+        items = plan.items.enumerated().map { i, kind in
             LostItem(kind: kind, position: layout.shovelStart + [Float(i % 2) * 0.7 - 0.35, -0.5 - Float(i) * 0.3])
         }
         nightID += 1
@@ -184,8 +251,10 @@ final class GameSession {
 
     private func startMorning() {
         touchEnded()
+        world.landAll()
         check()
         showsHint = false
+        tutorial = nil
         walkers = MorningPlan.walkers(grid: world.grid, layout: layout, rules: rules)
         phase = .morning
     }
@@ -198,11 +267,11 @@ final class GameSession {
     }
 
     /// Əşyalar təmizlənən yerlərdə, bir-birindən və divarlardan aralı gizlənir.
-    static func hideItems(layout: StreetLayout, grid: SnowGrid, using random: inout SeededRandom) -> [LostItem] {
+    static func hideItems(_ kinds: [LostItemKind], layout: StreetLayout, grid: SnowGrid, using random: inout SeededRandom) -> [LostItem] {
         let area = GroundRect(minX: layout.sidewalk.minX + 0.6, maxX: layout.road.maxX - 0.3,
                               minZ: layout.bounds.minZ + 1, maxZ: layout.bounds.maxZ - 1)
         var items: [LostItem] = []
-        for kind in LostItemKind.allCases {
+        for kind in kinds {
             while true {
                 let p = SIMD2<Float>(.random(in: area.minX..<area.maxX, using: &random), .random(in: area.minZ..<area.maxZ, using: &random))
                 let isFree = !(layout.cars + layout.furniture.map(\.area)).contains { $0.expanded(by: 0.45).contains(p) }

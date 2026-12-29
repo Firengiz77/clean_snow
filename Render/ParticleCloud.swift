@@ -17,7 +17,10 @@ final class ParticleCloud {
     private let fall = SnowFall()
     private var time: Float = 0
     private var nightID = -1
-    private static let capacity = SnowSpray.capacity + SnowFall.count
+    private static let capacity = SnowSpray.capacity + SnowFall.stormCount + gusts
+
+    /// Çovğunda yerə yaxın sürünən qar pərdələri.
+    private static let gusts = 48
 
     init?() {
         let n = Self.capacity
@@ -52,7 +55,7 @@ final class ParticleCloud {
         entity.components.set(DynamicLightShadowComponent(castsShadow: false))
     }
 
-    func update(from game: GameSession, pose: ViewPose, dt: Float) {
+    func update(from game: GameSession, pose: ViewPose, mouth: SIMD3<Float>, dt: Float) {
         guard entity.isEnabled else { return }
         if nightID != game.nightID { nightID = game.nightID; spray.clear() }
         if !game.isPaused {
@@ -60,13 +63,14 @@ final class ParticleCloud {
             time += dt
             spray.update(dt: dt, on: grid)
             if game.phase == .playing { spray.dig(game.world.shovel, on: grid, dt: dt) }
+            if let snow = game.world.thrown { spray.toss(snow, mouth: mouth, dt: dt) }
             for roof in game.roofs { spray.slide(roof, dt: dt) }
             for i in game.landedRoofs { spray.land(game.roofs[i], rules: game.rules) }
         }
-        write(pose, shovel: game.world.shovel, dawn: game.dawn)
+        write(pose, shovel: game.world.shovel, dawn: game.dawn, wind: game.phase == .menu ? 0 : game.plan.wind)
     }
 
-    private func write(_ pose: ViewPose, shovel: Shovel, dawn: Float) {
+    private func write(_ pose: ViewPose, shovel: Shovel, dawn: Float, wind: Float) {
         let right = normalize(cross(pose.forward, SIMD3<Float>(0, 1, 0))), up = cross(right, pose.forward)
         // Yuxarıdan baxışda bütün küçəyə, gözdən baxışda oyunçunun ətrafına yağır.
         let isHigh = pose.eye.y > 4, look = SIMD2(pose.forward.x, pose.forward.z)
@@ -78,7 +82,8 @@ final class ParticleCloud {
         mesh.withUnsafeMutableBytes(bufferIndex: 0) { raw in
             let out = raw.bindMemory(to: Vertex.self)
             var n = 0
-            func put(_ p: SIMD3<Float>, _ radius: Float, _ alpha: Float, shape: Float, seed: Float, turn: Float, tint: SIMD3<Float>) {
+            // `streak`: küləkdə dənə uçduğu istiqamətdə uzanır.
+            func put(_ p: SIMD3<Float>, _ radius: Float, _ alpha: Float, shape: Float, seed: Float, turn: Float, tint: SIMD3<Float>, streak: Float = 1) {
                 let distance = dot(p - pose.eye, pose.forward)
                 guard distance > 0.25, alpha > 0.004 else { return }
                 let least = distance * pixel * 1.4, size = max(radius, least)
@@ -86,7 +91,7 @@ final class ParticleCloud {
                 let near = min(max((distance - 0.35) / 0.9, 0), 1)
                 let a = alpha * near * (radius / size)
                 let c = Self.light(at: p, dawn: dawn) * tint
-                let x = (right * cos(turn) + up * sin(turn)) * size, y = (up * cos(turn) - right * sin(turn)) * size
+                let x = (right * cos(turn) + up * sin(turn)) * size * streak, y = (up * cos(turn) - right * sin(turn)) * size
                 for k in 0..<4 {
                     let u: Float = k & 1 == 0 ? 0 : 1, v: Float = k & 2 == 0 ? 0 : 1
                     let q = p + x * (u * 2 - 1) + y * (v * 2 - 1)
@@ -94,13 +99,22 @@ final class ParticleCloud {
                 }
                 n += 1
             }
-            for i in 0..<SnowFall.count {
-                let f = fall.flake(i, time: time, center: center, size: box)
-                put(f.position, f.radius, f.alpha * 0.8, shape: 1, seed: 0, turn: 0, tint: .one)
+            // Küləyin ekranda göründüyü bucaq və uzanma.
+            let blow = SnowFall.drift(wind), flight = SIMD3(blow.x, -0.8 * (1 + 1.2 * wind), blow.y)
+            let slant = wind > 0 ? atan2(dot(flight, up), dot(flight, right)) : 0, blur = wind > 0.5 ? wind : 0
+            if wind > 0.5 {
+                for i in 0..<Self.gusts {
+                    let f = fall.flake(i, time: time, center: center, size: [box.x, 1.6, box.z], wind: wind)
+                    put([f.position.x, f.position.y * 0.6 + 0.15, f.position.z], 0.6 + f.radius * 90, f.alpha * 0.42 * wind, shape: 0, seed: Float(i) / Float(Self.gusts), turn: Float(i), tint: .one)
+                }
+            }
+            for i in 0..<SnowFall.visible(wind: wind) {
+                let f = fall.flake(i, time: time, center: center, size: box, wind: wind)
+                put(f.position, f.radius * (1 + 0.7 * wind), f.alpha * 0.8, shape: 1, seed: 0, turn: slant, tint: SIMD3(repeating: 1 + 0.5 * wind), streak: 1 + 3.5 * blur)
             }
             for p in spray.particles {
                 let isSoft = p.kind == .dust || p.kind == .cloud
-                put(p.position, p.size, p.opacity * (p.kind == .chip ? 1 : SnowSpray.clearing(at: p.position, shovel: shovel)),
+                put(p.position, p.size, p.opacity * (p.kind == .chip || p.isJet ? 1 : SnowSpray.clearing(at: p.position, shovel: shovel)),
                     shape: isSoft ? 0 : p.kind == .grain ? 1 : 2, seed: p.seed,
                     turn: p.seed * 6.28 + p.age * (p.kind == .chip ? 14 : 0.5) * (p.seed - 0.5),
                     tint: p.kind == .chip ? [0.85, 1.15, 1.2] : p.kind == .cloud ? .one : SIMD3(repeating: 1.7))

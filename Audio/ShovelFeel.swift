@@ -7,8 +7,33 @@ struct ShovelFeel: Equatable, Sendable {
     var fresh: Float = 0
     var hard: Float = 0
     var ice: Float = 0
+    /// Alətin tonu: geniş tiyə qalın səslənir.
+    var pitch: Float = 1
+    /// Buz qıranın zərbələri, 0...1.
+    var strike: Float = 0
+    /// Qarüfürənin mühərriki: 0 sönülü, 0.3 boş, 1 yük altında.
+    var motor: Float = 0
+    /// Küləyin gücü: 0 sakit, 1 çovğun.
+    var storm: Float = 0
 
     init() {}
+
+    init(_ c: ShovelContact, tool: Tool, isDown: Bool, storm: Float) {
+        self.init(c)
+        self.storm = storm
+        switch tool {
+        case .shovel: break
+        case .wide: pitch = 0.68
+        case .breaker:
+            pitch = 1.25
+            strike = isDown && speed > 0.05 ? 0.3 + 0.7 * min(max(hard, ice), 1) : 0
+        case .blower:
+            pitch = 0.85
+            motor = isDown ? min(0.5 + c.thrown * 60 + 0.2 * speed, 1) : 0.3
+            // Sürtünmə mühərrikin altında az eşidilir.
+            fresh *= 0.5
+        }
+    }
 
     init(_ c: ShovelContact) {
         speed = min(c.speed / 3.5, 1)

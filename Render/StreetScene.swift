@@ -9,11 +9,13 @@ final class StreetScene {
     let camera = PerspectiveCamera()
     let shovel: ShovelModel
     /// VISUAL_STEP 0-1: kutular, 2-dən sonra Blender modelləri.
-    private let boxes = Entity()
-    private let models = Entity()
+    private var boxes = Entity()
+    private var models = Entity()
+    /// Küçəyə aid hər şey. Növbəti gecənin küçəsi başqadırsa, yenidən qurulur.
+    private var town = Entity()
     /// VISUAL_STEP 3. Ondan əvvəl səkidəki əşyalar kutu kimi görünür, çünki toqquşmaları var.
     private var props = Entity()
-    private let furnitureBoxes = Entity()
+    private var furnitureBoxes = Entity()
     private var flatSnow: Entity?
     private var surface: SnowSurface?
     private var ground: GroundMaterial?
@@ -27,27 +29,54 @@ final class StreetScene {
     private var shadowSize: Float = 0
     private var hasSky = false
     private var shownDawn: Float = -1
-    let layout: StreetLayout
+    private(set) var layout: StreetLayout
+    private(set) var street: Street
+    private var visualStep = 0
 
-    init(layout: StreetLayout) {
+    init(layout: StreetLayout, street: Street = .old) {
         self.layout = layout
+        self.street = street
         shovel = ShovelModel(bodyReach: SnowConfig().bodyReach)
         camera.camera.fieldOfViewInDegrees = CameraRig.fovDegrees
         camera.camera.fieldOfViewOrientation = .vertical
         root.addChild(camera)
         root.addChild(sky.root)
-        root.addChild(boxes)
-        root.addChild(models)
         buildLights()
+        root.addChild(shovel.root)
+        if let particles { root.addChild(particles.entity) }
+        buildTown()
+    }
+
+    private func buildTown() {
+        root.addChild(town)
+        town.addChild(boxes)
+        town.addChild(models)
         buildGround()
         buildHouses()
         buildCars()
-        root.addChild(shovel.root)
-        if let particles { root.addChild(particles.entity) }
         buildSurroundings()
         buildModels()
         buildProps()
         buildDumpSigns()
+    }
+
+    /// Kamera, göy, ay və alət qalır, qalan hər şey yeni plana görə qurulur.
+    func change(to street: Street, layout: StreetLayout, map: SnowColorMap, grid: SnowGrid) {
+        self.street = street
+        self.layout = layout
+        town.removeFromParent()
+        (town, boxes, models, props, furnitureBoxes) = (Entity(), Entity(), Entity(), Entity(), Entity())
+        (flatSnow, surface, ground, yards) = (nil, nil, nil, [])
+        buildTown()
+        showSnow(map, grid: grid)
+        apply(visualStep: visualStep)
+    }
+
+    /// Mağazadan seçilən alət ələ götürülür.
+    func hold(_ tool: Tool) {
+        guard shovel.show(tool) else { return }
+        SurfaceLibrary.dress(shovel.root, visualStep: visualStep)
+        sky.light(shovel.root)
     }
 
     /// Qarın rəng xəritəsini göstərən düz səth.
@@ -57,11 +86,11 @@ final class StreetScene {
         material.color = .init(texture: .init(map.texture))
         let plane = ModelEntity(mesh: .generatePlane(width: size.x, depth: size.y), materials: [material])
         plane.position = [layout.bounds.center.x, 0.005, layout.bounds.center.y]
-        root.addChild(plane)
+        town.addChild(plane)
         flatSnow = plane
         if let shade = Self.shadeTexture(layout) { ground = GroundMaterial(map: map, shade: shade) }
         if let surface = SnowSurface(grid: grid, map: map, detailed: ground) {
-            root.addChild(surface.entity)
+            town.addChild(surface.entity)
             self.surface = surface
         }
     }
@@ -83,7 +112,7 @@ final class StreetScene {
     /// `sway` yerişdə və ağır yükdə əllərin yüngül tərpənməsidir.
     func moveShovel(to p: SIMD2<Float>, heading: SIMD2<Float>, isDown: Bool, sway: Float, dt: Float) {
         lift += ((isDown ? 0 : 1) - lift) * (1 - exp(-dt / 0.1))
-        shovel.root.position = [p.x, lift * 0.3 + (isDown ? 0 : sway), p.y]
+        shovel.root.position = [p.x, lift * shovel.raise + (isDown ? 0 : sway), p.y]
         shovel.root.orientation = simd_quatf(angle: atan2(-heading.x, -heading.y), axis: [0, 1, 0])
             * simd_quatf(angle: lift * 0.05 + sway * 0.4, axis: [1, 0, 0])
     }
@@ -114,6 +143,7 @@ final class StreetScene {
     /// Vizual addımlar (step 4) buradan açılıb-bağlanır.
     /// 0 düz rəngli qar, 1 həqiqi hündürlük, 2 modellər, 3 küçənin əşyaları, 4 normal map, 5 PBR, 6 ay kölgəsi, 7 ambient occlusion, 8 HDRI göyü, 9 duman, 10 hissəciklər, 11 bloom, 12 rəng ayarı (PostEffects).
     func apply(visualStep: Int) {
+        self.visualStep = visualStep
         let isRaised = visualStep >= 1 && surface != nil
         surface?.entity.isEnabled = isRaised
         flatSnow?.isEnabled = !isRaised
@@ -150,7 +180,7 @@ final class StreetScene {
     @discardableResult
     private func slab(_ r: GroundRect, _ color: UIColor, top: Float) -> ModelEntity {
         let entity = Self.box([r.size.x, 0.2, r.size.y], color, at: [r.center.x, top - 0.1, r.center.y])
-        root.addChild(entity)
+        town.addChild(entity)
         return entity
     }
 
@@ -193,7 +223,7 @@ final class StreetScene {
                 let text = ModelEntity(mesh: mesh, materials: [UnlitMaterial(color: .white)])
                 text.position = [-mesh.bounds.center.x, 1.8 - mesh.bounds.center.y, 0.04]
                 sign.addChild(text)
-                root.addChild(sign)
+                town.addChild(sign)
             }
         }
     }
@@ -236,8 +266,8 @@ final class StreetScene {
             furnitureBoxes.addChild(Self.box([item.area.size.x, height, item.area.size.y], .darkGray, at: [item.area.center.x, height / 2, item.area.center.y]))
         }
         props = StreetProps.build(PropPlan.make(layout: layout))
-        root.addChild(furnitureBoxes)
-        root.addChild(props)
+        town.addChild(furnitureBoxes)
+        town.addChild(props)
     }
 
     private func addModel(_ name: ModelLibrary.Name, x: Float, z: Float, turn: Float = 0) {
@@ -312,7 +342,7 @@ final class StreetScene {
             lamp.light.intensity = 22000
             lamp.light.attenuationRadius = 9
             lamp.position = [x - 1.1, 3.8, z]
-            root.addChild(lamp)
+            town.addChild(lamp)
         }
     }
 }

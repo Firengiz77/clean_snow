@@ -312,10 +312,11 @@ def shovel():
     return join(p, "shovel", 45)
 
 
-def arm(left):
-    d = (H1 - H0).normalized()
+def arm(left, hand=None, d=None):
+    """hand, d: əlin tutduğu nöqtə və qolun istiqaməti; verilməsə kürəyin sapıdır."""
+    d = d or (H1 - H0).normalized()
     out = Vector((-1 if left else 1, 0, 0))
-    hand = H0.lerp(H1, 0.4 if left else 0.9)
+    hand = hand or H0.lerp(H1, 0.4 if left else 0.9)
     up = d.cross(Vector((1, 0, 0))).normalized()
     up = up if up.z > 0 else -up
     bits = []

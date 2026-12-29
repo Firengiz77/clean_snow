@@ -9,6 +9,8 @@ struct ShovelContact: Equatable, Sendable {
     var fresh: Float = 0
     var hard: Float = 0
     var ice: Float = 0
+    /// Qarüfürənin bu kadrda udduğu qar, m³.
+    var thrown: Float = 0
 }
 
 /// Barmağın ardınca gedən kürək. Qarı itələyir, özündə saxlamır.
@@ -55,7 +57,7 @@ struct Shovel {
         contact = ShovelContact(load: measureLoad(on: grid))
         let start = position
         // Yük artdıqca həm gecikmə böyüyür, həm sürət azalır.
-        let weight = 1 + contact.load / config.heavyLoad
+        let weight = (1 + contact.load / config.heavyLoad) * (1 + grip(on: grid))
         var step = (target - position) * (1 - exp(-dt / (config.followTime * weight)))
         let limit = config.maxSpeed / weight * dt
         if length(step) > limit { step = normalize(step) * limit }
@@ -68,7 +70,7 @@ struct Shovel {
         let part = step / Float(count)
         for _ in 0..<count {
             guard advance(part, on: grid) else { break }
-            sweep(on: grid)
+            sweep(on: grid, travel: distance / Float(count))
         }
         contact.speed = length(position - start) / dt
     }
@@ -85,7 +87,7 @@ struct Shovel {
         if isRaised || input.y < -0.1 { lift(from: grid) } else if input.y > 0.1 { isDown = true }
 
         contact = ShovelContact(load: isDown ? measureLoad(on: grid) : 0)
-        let weight = 1 + contact.load / config.bodyHeavyLoad
+        let weight = (1 + contact.load / config.bodyHeavyLoad) * (isDown ? 1 + grip(on: grid) : 1)
         let ease = 1 - exp(-dt / config.walkEase)
         walk += (input.y * (input.y > 0 ? config.walkSpeed / weight : config.backSpeed) - walk) * ease
         spin += (input.x * config.bodyTurnRate / weight.squareRoot() - spin) * ease
@@ -99,7 +101,7 @@ struct Shovel {
         for _ in 0..<count {
             swing(spin * dt / Float(count), on: grid)
             step(walk * dt / Float(count), on: grid)
-            if isDown { sweep(on: grid) }
+            if isDown { sweep(on: grid, travel: travel / Float(count)) }
         }
         contact.speed = length(position - start) / dt
     }
@@ -192,7 +194,7 @@ struct Shovel {
     }
 
     /// Tiyənin altındakı qarı qabağa köçürür, artığı yanlara sürüşür.
-    private mutating func sweep(on grid: SnowGrid) {
+    private mutating func sweep(on grid: SnowGrid, travel: Float) {
         var blade = Set<Int>()
         var moves: [(Int, SIMD2<Float>, Float)] = []
         forEachCell(on: grid, back: config.bladeDepth, front: 0) { i, p, across in
@@ -202,13 +204,16 @@ struct Shovel {
         }
         let cell = config.cellSize
         for (i, p, across) in moves {
-            if !grid.disturbed[i] {
-                let volume = grid.thickness[i] * grid.cellArea
-                switch grid.kind[i] {
-                case .fresh: contact.fresh += volume
-                case .hard: contact.hard += volume
-                case .ice: contact.ice += volume
-                }
+            if grid.kind[i] == .fresh {
+                if !grid.disturbed[i] { contact.fresh += grid.thickness[i] * grid.cellArea }
+            } else {
+                let freed = grid.loosen(i, travel: travel) * grid.cellArea
+                if grid.kind[i] == .hard { contact.hard += freed } else { contact.ice += freed }
+            }
+            guard grid.loose(i) > 0 else { continue }
+            if config.throwReach > 0 {
+                contact.thrown += grid.take(i) * grid.cellArea
+                continue
             }
             let ahead = p + heading * (cell - dot(p - position, heading))
             // Qabaq tutulubsa, qar yana çıxır. Heç yer yoxdursa, yerində qalır.
@@ -229,6 +234,17 @@ struct Shovel {
         var cells = Set<Int>()
         forEachCell(on: grid, back: config.bladeDepth, front: 0) { i, _, _ in cells.insert(i) }
         return cells
+    }
+
+    /// Qabaqdakı qopmamış buz və bərk qarın müqaviməti.
+    private func grip(on grid: SnowGrid) -> Float {
+        guard config.hardDrag > 0 || config.iceDrag > 0 else { return 0 }
+        var sum: Float = 0, count: Float = 0
+        forEachCell(on: grid, back: config.bladeDepth, front: config.cellSize) { i, _, _ in
+            count += 1
+            if grid.bonded[i] > 0 { sum += grid.kind[i] == .ice ? config.iceDrag : config.hardDrag }
+        }
+        return count > 0 ? sum / count : 0
     }
 
     private func measureLoad(on grid: SnowGrid) -> Float {

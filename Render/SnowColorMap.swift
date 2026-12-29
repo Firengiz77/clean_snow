@@ -51,7 +51,7 @@ final class SnowColorMap {
         guard let r = grid.clamped(rect) else { return }
         for y in r.minY...r.maxY {
             for i in (y * columns + r.minX)...(y * columns + r.maxX) {
-                let kind = grid.disturbed[i] ? SnowKind.fresh : grid.kind[i]
+                let kind = grid.surfaceKind(i)
                 var c = Self.color(thickness: grid.thickness[i], kind: kind, ground: groundColor[i])
                 if isDump[i] { c *= [0.80, 1.0, 0.90] }
                 colors.pixels[i] = SIMD4<UInt8>(UInt8(c.x), UInt8(c.y), UInt8(c.z), 255)

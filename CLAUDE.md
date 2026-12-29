@@ -26,10 +26,11 @@ Yalnız məntiq testləri: `-only-testing:SehereQederTests`.
 blender -b -P tools/blender/step2.py -- <şəkil qovluğu>   # maşın, ev, kürək, əllər, lampa
 blender -b -P tools/blender/step3.py -- <şəkil qovluğu>   # ağac, kol, hasar, qab, skamya, buz
 blender -b -P tools/blender/step4.py                      # Resources/Textures: normal map və ləkə teksturaları
+blender -b -P tools/blender/gear.py -- <şəkil qovluğu>    # mağazadakı alətlər, qarüfürənin borusu və əlləri, itmiş əşyalar
 blender -b -P tools/blender/step8.py                      # Resources/Textures/sky_*: gecə və səhər HDRI-si (hesablanır, yüklənmir)
 ```
 
-`step2.py` və `step3.py` hər modelin AO-sunu da bişirir (`Resources/Textures/ao_<model>.png`, ikinci UV), ona görə bir neçə dəqiqə çəkir.
+`step2.py`, `step3.py` və `gear.py` hər modelin AO-sunu da bişirir (`Resources/Textures/ao_<model>.png`, ikinci UV), ona görə bir neçə dəqiqə çəkir.
 
 Yer şeyderi `Render/Ground.metal`-da, modellərinki (addım 7-dən) `Render/Model.metal`-da, göy `Render/Sky.metal`-da, ortaq duman `Render/Air.h`-dadır. Hissəciklərin məntiqi `Snow/SnowSpray.swift`, görüntüsü `Render/ParticleCloud.swift` və `Render/Particles.metal`-dadır. Build üçün bir dəfə `xcodebuild -downloadComponent MetalToolchain` lazımdır.
 Kadrın üstündən keçən effektlər (bloom, rəng ayarı) `Render/PostEffects.swift` və `Render/Post.metal`-dadır.
@@ -38,6 +39,16 @@ Material Blender-dəki adı ilə tanınır (`Render/SurfaceLibrary.swift`), nax�
 Əvvəl/sonra şəkli üçün eyni kamera (DEBUG): `xcrun simctl launch "iPhone 17" com.sehereqeder.game -demo push -VISUAL_STEP 3` (`push`, `turn`, `car`, `back`, `ice`, `roof`, `find`, `walk`).
 Hərəkətin ortasını eyni kadrda dayandırmaq üçün `-freeze 80` əlavə et.
 Göyün keçidini dondurmaq üçün `-dawn 0.5`, istənilən yerdən baxmaq üçün `-look x,y,z,dx,dy,dz` əlavə et.
+
+Şəkil üçün gecə və alət: `-demo push -night 9 -tool blower`. İrəliləyişə toxunmadan sınamaq üçün `-progress new` və ya `-progress full`.
+
+## Gecələr
+
+- Gecələr `Resources/nights.json`-dadır (`Game/NightPlan.swift`), küçələr `Game/StreetLayout.swift`-də. Bütün küçələrin ölçüsü 12 x 24 m qalmalıdır, `Air.h` və `Ground.metal` ona bağlıdır.
+- Alətin bütün fərqi `Tool.config`-dədir (`hardBite`, `iceBite`, `bladeWidth`, `throwReach`), səsi `ShovelFeel`-dədir.
+- `SnowGrid.bonded` qarın yerə bərkimiş hissəsidir: özü sürüşmür, yalnız alət qoparır. Yağan qar `fallen`-də sayılır, qarüfürənin atdığı `SnowWorld.airborne`-dadır.
+- İrəliləyiş `Game/Progress.swift`-dədir, `Application Support/progress.json`-a yazılır. Yeni sahə `decodeIfPresent` ilə oxunmalıdır.
+- Gecəni və ya hədləri dəyişəndə `CampaignTests` adi kürəklə hər gecənin keçildiyini botla yoxlayır.
 
 Tələlər: `.lit` `CustomMaterial`-da `clearcoat` yuvasının teksturası ağ oxunur, `custom` və ya `specular` yuvasını işlət. Göyün işığını yalnız `ImageBasedLightReceiverComponent` alan modellər görür, yeni əşya `NightSky.light`-dan keçməlidir. `renderCallbacks` aktiv kamera yaranmamış yazılsa, RealityKit çökür (`GameView.connectPost`).
 

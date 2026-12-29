@@ -44,6 +44,17 @@ struct SnowConfig: Sendable {
     /// Yerişin sürətlənmə və dayanma yumşaqlığı.
     var walkEase: Float = 0.12
 
+    // Alətin dişi: 1 metr sürüşmədə bərkimiş qarın exp(-bite) payı yerində qalır. Sonsuz bir toxunuşa hamısını qoparır.
+    var hardBite: Float = .infinity
+    var iceBite: Float = .infinity
+    /// Tiyənin qabağı bütünlüklə bərk qar və ya buz olanda hərəkət nə qədər ağırlaşır.
+    var hardDrag: Float = 0
+    var iceDrag: Float = 0
+    /// Qarüfürən: qarı itələmir, bu qədər uzağa atır. 0 adi kürəkdir.
+    var throwReach: Float = 0
+    /// Atılan qar bu qədər vaxt havada qalır.
+    var throwTime: Float = 0.8
+
     /// Bir alt-addım xananın yarısını keçmir, ona görə zolaqda boşluq qalmır.
     var maxSubstepCells: Float = 0.5
     var maxFrameTime: Float = 0.05

@@ -24,12 +24,20 @@ final class HapticEngine {
     func update(_ feel: ShovelFeel, dt: Float) {
         guard isEnabled, isStarted else { return }
         // Təzə qar yumşaq və davamlı, yük artdıqca güclü.
-        let strength = feel.intensity * (0.25 + 0.35 * feel.load) * max(feel.fresh, 0.3)
+        // Geniş kürək ağır basır, qarüfürən dayananda da titrəyir.
+        let heavy: Float = feel.pitch < 0.8 ? 1.4 : 1
+        let strength = min(max(feel.intensity * (0.25 + 0.35 * feel.load) * max(feel.fresh, 0.3) * heavy, feel.motor * 0.45), 1)
         try? rumble?.sendParameters([
             CHHapticDynamicParameter(parameterID: .hapticIntensityControl, value: strength, relativeTime: 0),
         ], atTime: CHHapticTimeImmediate)
 
         untilNextTap -= dt
+        if untilNextTap <= 0, feel.strike > 0 {
+            // Buz qıran: seyrək, ağır və iti zərbə.
+            tap(intensity: 0.35 + 0.65 * feel.strike, sharpness: 0.8)
+            untilNextTap = (0.30 - 0.14 * feel.speed) * .random(in: 0.85...1.15)
+            return
+        }
         let solid = max(feel.hard, feel.ice)
         guard untilNextTap <= 0, solid > 0.1, feel.speed > 0.05 else { return }
         let isIce = feel.ice > feel.hard

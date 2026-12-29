@@ -16,7 +16,7 @@ final class GameUITests: XCTestCase {
 
     func testNightFromMenuToResult() {
         let app = XCUIApplication()
-        app.launchArguments = ["-nightSeconds", "45", "-firstPerson", "NO"]
+        app.launchArguments = ["-nightSeconds", "45", "-firstPerson", "NO", "-progress", "new"]
         app.launch()
         let start = app.buttons["Gecəyə başla"]
         XCTAssertTrue(start.waitForExistence(timeout: 20))
@@ -55,7 +55,7 @@ final class GameUITests: XCTestCase {
 
     func testFirstPersonWalk() {
         let app = XCUIApplication()
-        app.launchArguments = ["-firstPerson", "YES", "-VISUAL_STEP", "12"]
+        app.launchArguments = ["-firstPerson", "YES", "-VISUAL_STEP", "12", "-progress", "new"]
         app.launch()
         XCTAssertTrue(app.buttons["Gecəyə başla"].waitForExistence(timeout: 20))
         app.buttons["Gecəyə başla"].tap()
@@ -72,6 +72,43 @@ final class GameUITests: XCTestCase {
         capture("7-back")
         hold(CGVector(dx: 0.75, dy: 0.6), 0.7)
         capture("8-turned")
+    }
+
+    /// Mağazadan alət alınır, kitab və kolleksiya açılır, son gecə başqa küçədə başlayır və yarımçıq qoyulur.
+    func testShopStoryAndLastStreet() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-firstPerson", "YES", "-VISUAL_STEP", "12", "-progress", "full"]
+        app.launch()
+        let tools = app.buttons["Alətlər"]
+        XCTAssertTrue(tools.waitForExistence(timeout: 20))
+        tools.tap()
+        let buy = app.buttons["Geniş kürək: 200 manata al"]
+        XCTAssertTrue(buy.waitForExistence(timeout: 5))
+        buy.tap()
+        XCTAssertTrue(app.staticTexts["700 ₼ · daha 260 ₼ lazımdır"].waitForExistence(timeout: 5))
+        capture("9-shop")
+        app.buttons["Bağla"].tap()
+        XCTAssertTrue(app.buttons["Tapılanlar"].waitForExistence(timeout: 5))
+        app.buttons["Tapılanlar"].tap()
+        sleep(1)
+        capture("10-collection")
+        app.buttons["Bağla"].tap()
+        sleep(1)
+        app.buttons["Hekayə"].tap()
+        sleep(1)
+        capture("11-story")
+        app.buttons["Bağla"].tap()
+        sleep(1)
+        app.buttons["Gecəyə başla"].tap()
+        sleep(3)
+        capture("12-last-street")
+        app.buttons["Fasilə və ayarlar"].tap()
+        sleep(1)
+        app.buttons["Bağla"].tap()
+        let quit = app.buttons["Gecəni burax və menyuya qayıt"]
+        XCTAssertTrue(quit.waitForExistence(timeout: 5))
+        quit.tap()
+        XCTAssertTrue(app.buttons["Gecəyə başla"].waitForExistence(timeout: 5))
     }
 
     private func decideAll(_ app: XCUIApplication) -> Bool {

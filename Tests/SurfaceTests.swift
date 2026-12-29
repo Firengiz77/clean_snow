@@ -9,7 +9,7 @@ struct SurfaceTests {
     private let layout = StreetLayout.first
 
     private var files: [String] {
-        ModelLibrary.Name.allCases.map(\.rawValue) + PropKind.allCases.flatMap { kind in (0..<kind.templates).map { ModelLibrary.prop(kind, $0) } }
+        ModelLibrary.Name.allCases.map(\.rawValue) + LostItemKind.allCases.map(ModelLibrary.item) + PropKind.allCases.flatMap { kind in (0..<kind.templates).map { ModelLibrary.prop(kind, $0) } }
     }
 
     private func models(in e: Entity) -> [ModelComponent] {
@@ -71,7 +71,7 @@ struct SurfaceTests {
             SurfaceLibrary.dress(e, visualStep: 5)
             for (known, dressed) in zip(names, models(in: e).flatMap(\.materials)) {
                 let name = try #require(known), material = try #require(dressed as? PhysicallyBasedMaterial)
-                let isLit = ["window", "bulb", "curtain"].contains(name)
+                let isLit = ["window", "bulb", "curtain", "screen"].contains(name)
                 #expect((material.baseColor.texture != nil) != isLit && (material.roughness.texture != nil) != isLit, "\(file) \(name)")
             }
         }

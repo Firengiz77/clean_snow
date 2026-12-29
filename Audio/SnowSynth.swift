@@ -29,6 +29,10 @@ struct SnowSynth {
 
     private var fallen: Float = 0, fallBand = Band(), fallHiss = Band()
 
+    private var strikeLeft = 0, strikeRing: Float = 0, strikeLow: Float = 0, strikePhase: (Float, Float) = (0, 0), strikeTone: Float = 1
+    private var motor: Float = 0, motorPhase: Float = 0, motorSpeed: Float = 0, motorWobble: Float = 0, blow = Band()
+    private var storm: Float = 0, howl = Band()
+
     /// Maşından düşən qarın boğuq səsi.
     mutating func thud() { fallen = 1 }
 
@@ -55,12 +59,14 @@ struct SnowSynth {
         let goalGain = goal.intensity
 
         // Yük artdıqca ton qalınlaşır, sürət artdıqca nazikləşir.
-        let pitch = (0.75 + 0.6 * goal.speed) * (1 - 0.35 * goal.load)
+        let pitch = (0.75 + 0.6 * goal.speed) * (1 - 0.35 * goal.load) * goal.pitch
         let hissF = tone(3400 * pitch), bodyF = tone(900 * pitch)
         let iceF1 = tone(3100), iceF2 = tone(4700), fallF = tone(110), fallHissF = tone(1400), thumpF = tone(130)
         // Saniyədə neçə dənə / çat: sürətlə artır, vaxtı təsadüfidir.
         let grainChance = (12 + 60 * goal.speed) / rate
         let crackChance = (3 + 16 * goal.speed) / rate
+
+        let strikeFade = exp(-1 / (0.045 * rate)), lowFade = exp(-1 / (0.03 * rate)), blowF = tone(1900), turn = 2 * Float.pi / rate
 
         for i in out.indices {
             feel.fresh += (goal.fresh - feel.fresh) * glide
@@ -117,7 +123,40 @@ struct SnowSynth {
             let shovel = (freshOut * feel.fresh + hardOut * feel.hard + iceOut * feel.ice) * gain
             fallen *= 0.99985
             let drop = (fallBand.next(noise, f: fallF, q: 0.4) * 2.2 + fallHiss.next(noise, f: fallHissF, q: 1.2) * 0.25) * fallen * fallen
-            let mixed = (shovel * 0.9 + drop + air * windLevel * 0.055) * masterGain
+
+            // Buz qıran: bərabər ritmə yaxın metal zərbə, hərəsinin tonu bir az fərqli.
+            var chop: Float = 0
+            if goal.strike > 0 || strikeRing > 0.001 {
+                if strikeLeft <= 0, goal.strike > 0 {
+                    strikeRing = goal.strike * (0.7 + 0.3 * random())
+                    strikeLow = strikeRing
+                    strikeTone = 0.94 + 0.12 * random()
+                    strikeLeft = Int(rate * (0.30 - 0.14 * goal.speed) * (0.85 + 0.3 * random()))
+                }
+                strikeLeft -= 1
+                strikeRing *= strikeFade
+                strikeLow *= lowFade
+                strikePhase.0 = (strikePhase.0 + turn * 2350 * strikeTone).truncatingRemainder(dividingBy: 2 * .pi)
+                strikePhase.1 = (strikePhase.1 + turn * 3710 * strikeTone).truncatingRemainder(dividingBy: 2 * .pi)
+                chop = (sin(strikePhase.0) * 0.30 + sin(strikePhase.1) * 0.17) * strikeRing + noise * strikeLow * strikeLow * 0.7
+            }
+
+            // Mühərrik: dövrə yüklə dəyişir, partlayışlar bir az qeyri-bərabərdir.
+            motor += (goal.motor - motor) * attack * 0.25
+            var engine: Float = 0
+            if motor > 0.002 {
+                motorSpeed += ((34 + 26 * min(motor * 1.6, 1)) - motorSpeed) * attack * 0.1
+                motorWobble += (noise - motorWobble) * 0.002
+                motorPhase = (motorPhase + turn * motorSpeed * (1 + motorWobble * 0.6)).truncatingRemainder(dividingBy: 4 * .pi)
+                let p = motorPhase
+                engine = (sin(p) * 0.5 + sin(p * 2 + 0.6) * 0.42 + sin(p * 3 + 1.1) * 0.26 + sin(p * 0.5) * 0.3) * (0.25 + 0.35 * motor)
+                    + blow.next(noise, f: blowF, q: 1.0) * max(motor - 0.45, 0) * 0.75
+            }
+
+            storm += (goal.storm - storm) * masterRate * 0.2
+            let gale = storm > 0.001 ? howl.next(noise, f: windTone * 1.6, q: 0.22) * windLevel * 0.16 * storm : 0
+
+            let mixed = (shovel * 0.9 + drop + chop + engine * 0.42 + air * windLevel * (0.055 + 0.06 * storm) + gale) * masterGain
             out[i] = mixed / (1 + abs(mixed))  // yumşaq məhdudlaşdırma
         }
     }

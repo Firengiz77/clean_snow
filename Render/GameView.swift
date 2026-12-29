@@ -21,7 +21,7 @@ final class StreetARView: ARView {
     private(set) var rig: CameraRig
     private let game: GameSession
     private let actors = NightActors()
-    private let snowMap: SnowColorMap?
+    private var snowMap: SnowColorMap?
     private let sound = SoundEngine()
     private let haptics = HapticEngine()
     /// VISUAL_STEP 11 və 12.
@@ -46,7 +46,7 @@ final class StreetARView: ARView {
     init(game: GameSession) {
         self.game = game
         let layout = game.layout
-        street = StreetScene(layout: layout)
+        street = StreetScene(layout: layout, street: game.plan.street)
         rig = CameraRig(aspect: 0.46, bounds: layout.bounds)
         snowMap = SnowColorMap(grid: game.world.grid, layout: layout)
         super.init(frame: .zero, cameraMode: .nonAR, automaticallyConfigureSession: false)
@@ -98,6 +98,16 @@ final class StreetARView: ARView {
         renderCallbacks.postProcess = wants ? { post.render($0) } : nil
     }
 
+    /// Yeni gecə başqa küçədə və ya başqa alətlə başlaya bilər.
+    private func followNight() {
+        street.hold(game.tool)
+        guard street.street != game.plan.street else { return }
+        guard let map = SnowColorMap(grid: game.world.grid, layout: game.layout) else { return }
+        snowMap = map
+        street.change(to: game.plan.street, layout: game.layout, map: map, grid: game.world.grid)
+        rig = CameraRig(aspect: Float(bounds.width / max(bounds.height, 1)), bounds: game.layout.bounds)
+    }
+
     private func tick(_ frameTime: Float) {
         connectPost()
         #if DEBUG
@@ -105,10 +115,11 @@ final class StreetARView: ARView {
         #else
         let dt = frameTime
         #endif
+        followNight()
         game.update(dt: dt)
         let shovel = game.world.shovel
         let isPlaying = game.phase == .playing && !game.isPaused
-        let feel = isPlaying ? ShovelFeel(shovel.contact) : ShovelFeel()
+        let feel = isPlaying ? ShovelFeel(shovel.contact, tool: game.tool, isDown: shovel.isDown, storm: game.plan.wind) : ShovelFeel()
         sound.update(feel)
         haptics.update(feel, dt: dt)
         if game.didRoofLand {
@@ -118,6 +129,10 @@ final class StreetARView: ARView {
         if let changed = game.world.grid.takeChanges() {
             snowMap?.update(from: game.world.grid, rect: changed)
             street.updateSnow(game.world.grid, changed: changed)
+        }
+        if let snowed = game.world.grid.takeSnowed() {
+            snowMap?.update(from: game.world.grid, rect: snowed)
+            street.updateSnow(game.world.grid, changed: snowed)
         }
         moveView(shovel, speed: isPlaying ? shovel.contact.speed : 0, dt: dt)
         if actors.update(from: game) { street.sky.light(actors.root) }
@@ -163,12 +178,13 @@ final class StreetARView: ARView {
         #else
         let seen = now
         #endif
-        street.particles?.update(from: game, pose: seen, dt: dt)
+        street.particles?.update(from: game, pose: seen, mouth: street.shovel.mouth, dt: dt)
         let found = game.items.filter { $0.state == .found }.map { SIMD3($0.position.x, 0.08, $0.position.y) }
         post?.show(items: PostEffects.marks(found, pose: seen, aspect: Float(bounds.width / max(bounds.height, 1))))
         street.shovel.arms.isEnabled = game.isFirstPerson && eyeBlend > 0.6
         street.moveShovel(to: shovel.position, heading: shovel.heading, isDown: shovel.isDown,
                           sway: sin(stride * 0.5) * 0.012 * bobAmount, dt: dt)
+        if game.tool == .blower { street.shovel.aim(at: game.world.throwTarget, from: shovel.position, heading: shovel.heading, dt: dt) }
     }
 
     // MARK: Toxunuş

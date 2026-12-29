@@ -1,5 +1,5 @@
-enum LostItemKind: String, CaseIterable, Sendable {
-    case key, glove, phone, ring, toy
+enum LostItemKind: String, CaseIterable, Codable, Sendable {
+    case key, glove, phone, ring, toy, watch, wallet, scarf, letter, badge
 
     var name: String {
         switch self {
@@ -8,6 +8,11 @@ enum LostItemKind: String, CaseIterable, Sendable {
         case .phone: "Telefon"
         case .ring: "Üzük"
         case .toy: "Oyuncaq"
+        case .watch: "Cib saatı"
+        case .wallet: "Pul kisəsi"
+        case .scarf: "Şərf"
+        case .letter: "Məktub"
+        case .badge: "Köhnə nişan"
         }
     }
 
@@ -18,6 +23,27 @@ enum LostItemKind: String, CaseIterable, Sendable {
         case .phone: "iphone"
         case .ring: "circle.circle"
         case .toy: "teddybear.fill"
+        case .watch: "stopwatch.fill"
+        case .wallet: "wallet.bifold.fill"
+        case .scarf: "wind"
+        case .letter: "envelope.fill"
+        case .badge: "rosette"
+        }
+    }
+
+    /// Kolleksiyada əşyanın kiçik hekayəsi.
+    var note: String {
+        switch self {
+        case .key: "Üstündəki parçada mənzil nömrəsi yazılıb: 7."
+        case .glove: "Sol tay. Sağ tay hələ də sahibinin cibindədir."
+        case .phone: "Ekranda bir mesaj qalıb: “Çatdın?”"
+        case .ring: "İçində iki hərf və bir il həkk olunub."
+        case .toy: "Bir qulağı çoxdan yenidən tikilib."
+        case .watch: "Əqrəblər saat dörddə dayanıb."
+        case .wallet: "Pul azdır, amma köhnə bir şəkil var."
+        case .scarf: "Əl ilə toxunub, bir ilməsi səhvdir."
+        case .letter: "Zərfin üstündə yalnız “Küçəyə” yazılıb."
+        case .badge: "Qar dənəsi və ulduz. Bu küçəni əvvəl kürüyənin nişanı."
         }
     }
 
@@ -29,6 +55,11 @@ enum LostItemKind: String, CaseIterable, Sendable {
         case .phone: 120
         case .ring: 200
         case .toy: 15
+        case .watch: 90
+        case .wallet: 60
+        case .scarf: 12
+        case .letter: 2
+        case .badge: 40
         }
     }
 
@@ -40,6 +71,11 @@ enum LostItemKind: String, CaseIterable, Sendable {
         case .phone: 20
         case .ring: 30
         case .toy: 15
+        case .watch: 20
+        case .wallet: 20
+        case .scarf: 8
+        case .letter: 25
+        case .badge: 40
         }
     }
 }

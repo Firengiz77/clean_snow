@@ -124,7 +124,7 @@ struct NightTests {
         }
         run(s, 0.5)
         #expect(s.items.allSatisfy { $0.state == .found })
-        for kind in LostItemKind.allCases {
+        for kind in NightPlan.practice.items {
             let item = try #require(s.items.first { $0.kind == kind })
             s.decide(item, sell: kind == .ring)
             s.decide(item, sell: true)   // ikinci dəfə dəyişmir
@@ -139,7 +139,7 @@ struct NightTests {
         let grid = SnowWorld(layout: layout).grid
         for seed in 0..<200 as Range<UInt64> {
             var random = SeededRandom(seed: seed)
-            let items = GameSession.hideItems(layout: layout, grid: grid, using: &random)
+            let items = GameSession.hideItems(NightPlan.practice.items, layout: layout, grid: grid, using: &random)
             #expect(items.count == 5 && items.allSatisfy { grid.freeIndex(at: $0.position) != nil })
         }
     }
@@ -310,7 +310,8 @@ struct NightTests {
             up.toggle()
         }
         print("BOT gözdən faiz: \(s.percent)")
-        #expect(s.percent >= 50)
+        // Step 5-dən bərk qar və buz adi kürəyə müqavimət göstərir, ona görə hədd əvvəlki 50-dən aşağıdır.
+        #expect(s.percent >= 42)
         while s.phase == .morning {
             if let item = s.pendingItem { s.decide(item, sell: false) }
             s.update(dt: 1 / 30)

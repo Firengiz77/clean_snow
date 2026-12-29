@@ -2,6 +2,8 @@
 struct NightRules: Sendable {
     /// 04:00-07:00 real olaraq bu qədər saniyə çəkir.
     var duration: Float = 240
+    /// Bütün gecələri qısaldır (UI testləri üçün).
+    var forcedDuration: Float?
     var startMinute = 4 * 60
     var endMinute = 7 * 60
     /// Maşının ətrafında təmizlənməli olan zolaq.
@@ -20,6 +22,14 @@ struct NightRules: Sendable {
     var slipTime: Float = 1.6
     /// Bundan qalın qarda adam sürüşür.
     var slipThickness: Float = 0.06
+
+    func adapted(to plan: NightPlan) -> NightRules {
+        var rules = self
+        rules.duration = forcedDuration ?? plan.duration
+        rules.starPercents = plan.stars
+        rules.walkingStarPercents = plan.walkingStars
+        return rules
+    }
 
     func stars(percent: Int) -> Int { starPercents.count { percent >= $0 } }
 }

@@ -22,6 +22,8 @@ final class SnowGrid {
     let rows: Int
     private(set) var thickness: [Float]
     private(set) var kind: [SnowKind]
+    /// Qalınlığın yerə bərkimiş hissəsi (bərk qar, buz): özü sürüşmür, onu yalnız alət qoparır.
+    private(set) var bonded: [Float]
     /// Kürəyin və ya sürüşən qarın toxunduğu xanalar.
     private(set) var disturbed: [Bool]
     /// Kürəyin son keçdiyi istiqamət, ikiqat bucaqla (cos 2a, sin 2a): irəli və geri eyni izdir. Keçməyibsə sıfır.
@@ -33,6 +35,13 @@ final class SnowGrid {
     /// Görüntünün hələ oxumadığı dəyişiklik.
     private var changed: CellRect?
     private var slidePhase = 0
+    /// Yağan qarın toxunduğu, görüntünün hələ oxumadığı sətirlər.
+    private var snowed: CellRect?
+    private var fallClock: Float = 0
+    private var rowClock: [Float]
+    private var nextRow = 0
+    /// Gecə boyu göydən əlavə olunan qar, m³.
+    private(set) var fallen: Double = 0
 
     init(config: SnowConfig = SnowConfig(), isBlocked: (SIMD2<Float>) -> Bool = { _ in false }) {
         self.config = config
@@ -41,7 +50,9 @@ final class SnowGrid {
         let count = config.columns * config.rows
         thickness = Array(repeating: 0, count: count)
         kind = Array(repeating: .fresh, count: count)
+        bonded = Array(repeating: 0, count: count)
         disturbed = Array(repeating: false, count: count)
+        rowClock = Array(repeating: 0, count: config.rows)
         trail = Array(repeating: .zero, count: count)
         var mask = Array(repeating: false, count: count)
         for y in 0..<config.rows {
@@ -96,6 +107,7 @@ final class SnowGrid {
                 let wave = sin(p.x * 1.7 + p.y * 0.6) * 0.6 + sin(p.y * 2.3 - p.x * 0.9) * 0.4
                 thickness[i] = max(0, config.initialThickness + config.initialVariation * wave)
                 kind[i] = kindAt(p)
+                bonded[i] = kind[i] == .fresh ? 0 : thickness[i]
             }
         }
         markChanged(CellRect(minX: 0, maxX: columns - 1, minY: 0, maxY: rows - 1))
@@ -105,6 +117,7 @@ final class SnowGrid {
         let i = y * columns + x
         guard !blocked[i] else { return }
         thickness[i] = max(0, value)
+        bonded[i] = min(bonded[i], thickness[i])
         activate(CellRect(minX: x, maxX: x, minY: y, maxY: y))
     }
 
@@ -142,10 +155,104 @@ final class SnowGrid {
 
     // MARK: Hərəkət
 
-    /// Qarı bir xanadan başqasına köçürür.
+    /// Bərkiməmiş, sərbəst qar.
+    func loose(_ i: Int) -> Float { max(thickness[i] - bonded[i], 0) }
+
+    /// Üstdə görünən qarın növü: qopmamış buzun üstü açıqdırsa buzdur, üstünə qar gəlibsə təzə qar.
+    func surfaceKind(_ i: Int) -> SnowKind {
+        if bonded[i] > 0.003 { return loose(i) < 0.012 ? kind[i] : .fresh }
+        return disturbed[i] ? .fresh : kind[i]
+    }
+
+    /// Alətin `travel` metr sürtünməsi bərkimiş qatı qoparır. Qopan qalınlığı qaytarır.
+    func loosen(_ i: Int, travel: Float) -> Float {
+        let bond = bonded[i]
+        guard bond > 0 else { return 0 }
+        let bite = kind[i] == .ice ? config.iceBite : config.hardBite
+        let left = bite.isInfinite ? 0 : bond * exp(-travel * bite)
+        // Son nazik pərdə birdən qopur.
+        bonded[i] = left < 0.004 ? 0 : left
+        return bond - bonded[i]
+    }
+
+    /// Sərbəst qarı şəbəkədən götürür (qarüfürən), qalınlığı qaytarır.
+    func take(_ i: Int) -> Float {
+        let amount = loose(i)
+        guard amount > 0 else { return 0 }
+        thickness[i] = bonded[i]
+        disturbed[i] = true
+        let c = (i % columns, i / columns)
+        activate(CellRect(minX: c.0, maxX: c.0, minY: c.1, maxY: c.1))
+        return amount
+    }
+
+    /// Atılan qar nöqtənin ətrafına tökülür. Oranı maşın tutubsa, ən yaxın boş xanalara: qar itmir.
+    func drop(volume: Float, at p: SIMD2<Float>, radius: Float) {
+        guard volume > 0 else { return }
+        var r = radius
+        while r < 40 {
+            let a = cell(at: p - SIMD2(repeating: r)), b = cell(at: p + SIMD2(repeating: r))
+            if let box = clamped(CellRect(minX: a.x, maxX: b.x, minY: a.y, maxY: b.y)) {
+                var cells: [Int] = []
+                for y in box.minY...box.maxY {
+                    for x in box.minX...box.maxX where !blocked[y * columns + x] && distance(center(x, y), p) <= r { cells.append(y * columns + x) }
+                }
+                if !cells.isEmpty {
+                    let each = volume / cellArea / Float(cells.count)
+                    for i in cells { thickness[i] += each; disturbed[i] = true }
+                    activate(box)
+                    return
+                }
+            }
+            r *= 1.6
+        }
+    }
+
+    /// Ayaq izi: çəkmənin altında qar basılır, dibi qalır.
+    func stamp(at p: SIMD2<Float>, heading h: SIMD2<Float>) {
+        let a = cell(at: p - 0.25), b = cell(at: p + 0.25)
+        guard let r = clamped(CellRect(minX: a.x, maxX: b.x, minY: a.y, maxY: b.y)) else { return }
+        for y in r.minY...r.maxY {
+            for x in r.minX...r.maxX {
+                let d = center(x, y) - p, i = y * columns + x
+                let along = dot(d, h) / 0.19, across = (d.x * h.y - d.y * h.x) / 0.085
+                guard !blocked[i], along * along + across * across <= 1 else { continue }
+                thickness[i] = min(thickness[i], max(0.024, thickness[i] * 0.25))
+                bonded[i] = min(bonded[i], thickness[i])
+            }
+        }
+        markChanged(r)
+    }
+
+    /// Yağan qar `rate` (m/s) hər yeri örtür. Kadrda bir neçə sətir işlənir ki, bütün küçə birdən yenilənməsin.
+    func snow(rate: Float, dt: Float) {
+        guard rate > 0, dt > 0 else { return }
+        fallClock += dt
+        let count = 4, last = min(nextRow + count, rows) - 1
+        for y in nextRow...last {
+            let amount = rate * (fallClock - rowClock[y])
+            rowClock[y] = fallClock
+            for i in (y * columns)..<((y + 1) * columns) where !blocked[i] {
+                thickness[i] += amount
+                fallen += Double(amount * cellArea)
+            }
+        }
+        let r = CellRect(minX: 0, maxX: columns - 1, minY: nextRow, maxY: last)
+        snowed = snowed?.union(r) ?? r
+        nextRow = last + 1 == rows ? 0 : last + 1
+    }
+
+    /// Son çağırışdan bəri qar yağan sətirlər.
+    func takeSnowed() -> CellRect? {
+        defer { snowed = nil }
+        return snowed
+    }
+
+    /// Sərbəst qarı bir xanadan başqasına köçürür. Bərkimiş hissə yerində qalır.
     func move(from: Int, to: Int) {
-        thickness[to] += thickness[from]
-        thickness[from] = 0
+        let amount = loose(from)
+        thickness[to] += amount
+        thickness[from] -= amount
         disturbed[from] = true
         disturbed[to] = true
         let a = (from % columns, from / columns), b = (to % columns, to / columns)
@@ -175,7 +282,8 @@ final class SnowGrid {
                     guard excess > epsilon, !blocked[i], !blocked[j] else { return }
                     if hasWall && (wall.contains(i) || wall.contains(j)) { return }
                     let high = diff > 0 ? i : j, low = diff > 0 ? j : i
-                    let amount = min(excess * rate, h[high])
+                    let amount = min(excess * rate, h[high] - bonded[high])
+                    guard amount > 0 else { return }
                     h[high] -= amount
                     h[low] += amount
                     disturbed[low] = true

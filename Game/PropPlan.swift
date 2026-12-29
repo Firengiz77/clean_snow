@@ -61,7 +61,13 @@ enum PropPlan {
             add(.fence, line + number(-0.03...0.03), z, yaw: .pi / 2 + number(-0.025...0.025), size: 0.99...1.01)
         }
         // Həyətin arxası.
-        for z: Float in [-1.67, 0, 1.67] { add(.fence, b.minX - 0.35, z, yaw: -.pi / 2 + number(-0.02...0.02), size: 0.99...1.01, stretch: 0.835) }
+        for yard in layout.dumps where yard.center.x < b.center.x {
+            let count = max(Int((yard.size.y / 1.67).rounded()), 1)
+            for i in 0..<count {
+                let z = yard.minZ + yard.size.y * (Float(i) + 0.5) / Float(count)
+                add(.fence, b.minX - 0.35, z, yaw: -.pi / 2 + number(-0.02...0.02), size: 0.99...1.01, stretch: yard.size.y / Float(count) / 2)
+            }
+        }
         // Hasarın arxasında kol və kiçik ağaclar.
         var z = b.minZ - 5
         while z < b.maxZ + 5 {

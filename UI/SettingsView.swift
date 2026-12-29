@@ -14,6 +14,7 @@ struct SettingsView: View {
                 Toggle("Titrəyiş", isOn: $settings.isHapticsOn)
             }
             .navigationTitle("Ayarlar")
+            .closeButton()
         }
         .presentationDetents([.medium])
     }

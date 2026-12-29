@@ -41,7 +41,11 @@ final class DemoScript {
 
     func step(_ game: GameSession) -> Float {
         if frame == 0 {
-            game.startNight(seed: 1)
+            // `-night 4 -tool blower`: hekayə gecəsi və alət.
+            let number = UserDefaults.standard.integer(forKey: "night")
+            let plan = (try? NightPlan.load())?.first { $0.number == number } ?? .practice
+            let tool = UserDefaults.standard.string(forKey: "tool").flatMap(Tool.init(rawValue:)) ?? .shovel
+            game.startNight(plan, tool: tool, seed: 1)
             game.isShovelRaised = raised
             if findsItem { game.hideItemsAhead() }
         }

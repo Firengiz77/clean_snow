@@ -12,10 +12,15 @@ final class NightActors {
 
     /// VISUAL_STEP 2-dən sonra qar qatı maşının modelinə uyğun formadadır.
     private var isModelled: Bool { visualStep >= 2 }
-    var visualStep = 0 { didSet { if visualStep != oldValue { dressRoofs() } } }
+    var visualStep = 0 { didSet { if visualStep != oldValue { dressItemsAndRoofs() } } }
 
-    private func dressRoofs() {
+    private func dressItemsAndRoofs() {
         for roof in roofs { SurfaceLibrary.dress(roof.children[1], visualStep: visualStep) }
+        for item in items.values where item.children.count > 1 {
+            item.children[0].isEnabled = !isModelled
+            item.children[1].isEnabled = isModelled
+            SurfaceLibrary.dress(item.children[1], visualStep: visualStep)
+        }
     }
 
     /// Yeni əşya yarananda true qaytarır.
@@ -51,15 +56,19 @@ final class NightActors {
             root.addChild(holder)
             return holder
         }
-        dressRoofs()
         items = [:]
         for item in session.items {
-            let entity = Self.model(item.kind)
-            entity.position = [item.position.x, 0.01, item.position.y]
+            let entity = Entity()
+            entity.addChild(Self.model(item.kind))
+            if let model = ModelLibrary.clone(file: ModelLibrary.item(item.kind)) { entity.addChild(model) }
+            entity.position = [item.position.x, 0.012, item.position.y]
+            // Hər əşya başqa cür düşüb, amma ön tərəfi küçənin aşağısına yaxındır.
+            entity.orientation = simd_quatf(angle: sin(item.position.x * 7 + item.position.y * 3) * 0.7, axis: [0, 1, 0])
             entity.isEnabled = false
             root.addChild(entity)
             items[item.kind] = entity
         }
+        dressItemsAndRoofs()
     }
 
     private func place(_ entity: Entity, _ roof: RoofSnow) {
@@ -124,6 +133,19 @@ final class NightActors {
                 add([0.26, 0.08, 0.06], .systemYellow, [0, 0.04, a * 0.1])
             }
             add([0.12, 0.12, 0.12], .white, [0, 0.08, -0.16])
+        case .watch:
+            add([0.2, 0.06, 0.2], .systemYellow, [0, 0.03, 0])
+            add([0.15, 0.02, 0.15], .white, [0, 0.07, 0])
+        case .wallet: add([0.27, 0.05, 0.19], .systemBrown, [0, 0.025, 0])
+        case .scarf:
+            add([0.14, 0.05, 0.3], .systemRed, [0, 0.025, -0.1])
+            add([0.14, 0.05, 0.2], .white, [0.04, 0.025, 0.14])
+        case .letter:
+            add([0.32, 0.03, 0.22], .white, [0, 0.015, 0])
+            add([0.06, 0.02, 0.06], .systemRed, [0, 0.035, 0])
+        case .badge:
+            add([0.26, 0.04, 0.26], .systemYellow, [0, 0.02, 0])
+            add([0.16, 0.02, 0.16], .systemRed, [0, 0.05, 0])
         case .toy:
             add([0.3, 0.2, 0.26], .systemOrange, [0, 0.1, 0.08])
             add([0.22, 0.2, 0.2], .systemOrange, [0, 0.12, -0.14])

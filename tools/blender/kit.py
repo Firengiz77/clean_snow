@@ -27,6 +27,11 @@ MATERIALS = {
     "birch": ((0.55, 0.53, 0.49), 0.85, 0.0, 0), "needles": ((0.022, 0.07, 0.045), 0.9, 0.0, 0),
     "leaves": ((0.05, 0.085, 0.045), 0.9, 0.0, 0), "bin_green": ((0.03, 0.13, 0.07), 0.5, 0.0, 0),
     "ice": ((0.55, 0.75, 0.88), 0.08, 0.0, 0),
+    # Alətlər və itmiş əşyalar (gear.py)
+    "paint_orange": ((0.72, 0.17, 0.03), 0.35, 0.0, 0), "gold": ((0.95, 0.62, 0.16), 0.3, 1.0, 0),
+    "cloth_red": ((0.62, 0.05, 0.05), 0.9, 0.0, 0), "cloth_cream": ((0.72, 0.62, 0.42), 0.95, 0.0, 0),
+    "fur": ((0.42, 0.19, 0.07), 0.95, 0.0, 0), "leather": ((0.30, 0.10, 0.035), 0.6, 0.0, 0),
+    "paper": ((0.80, 0.68, 0.45), 0.9, 0.0, 0), "screen": ((0.20, 0.72, 1.0), 0.3, 0.0, 1.4),
 }
 
 
@@ -35,10 +40,11 @@ TILE = {
     "brick": (1.36, 1.28), "brick_dark": (1.36, 1.28), "snow": (0.8, 0.8), "stone": (0.9, 0.9), "plaster": (0.9, 0.9), "roof": (0.9, 0.9),
     "glove": (0.09, 0.09), "cuff": (0.09, 0.09), "sleeve": (0.09, 0.09), "bark": (0.5, 0.5), "birch": (0.5, 0.5),
     "needles": (0.4, 0.4), "leaves": (0.4, 0.4), "steel": (0.6, 0.6), "blade": (0.8, 0.8), "iron": (0.6, 0.6), "ice": (0.4, 0.4),
-    "paint_red": (1.6, 1.6), "paint_teal": (1.6, 1.6), "paint_amber": (1.6, 1.6),
+    "cloth_red": (0.09, 0.09), "cloth_cream": (0.09, 0.09), "fur": (0.07, 0.07), "leather": (0.12, 0.12), "gold": (0.6, 0.6),
+    "paint_orange": (1.6, 1.6), "paint_red": (1.6, 1.6), "paint_teal": (1.6, 1.6), "paint_amber": (1.6, 1.6),
 }
 # Naxışı hissənin uzunluğu boyunca gedənlər (taxta lifi, metalın cızığı, parça).
-ALONG = {"wood", "wood_old", "door_a", "door_b", "trim", "siding", "bark", "birch", "steel", "iron", "glove", "cuff", "sleeve"}
+ALONG = {"wood", "wood_old", "door_a", "door_b", "trim", "siding", "bark", "birch", "steel", "iron", "glove", "cuff", "sleeve", "cloth_red", "cloth_cream"}
 
 
 def unwrap(o):

@@ -9,6 +9,7 @@ enum ModelLibrary {
         case carSedanSnow = "car_sedan_snow", carHatchSnow = "car_hatch_snow", carWagonSnow = "car_wagon_snow"
         case houseBrick = "house_brick", houseSiding = "house_siding", housePlaster = "house_plaster"
         case lamp, shovel, arms
+        case wide = "tool_wide", breaker = "tool_breaker", blower = "tool_blower", chute = "tool_blower_chute", blowerArms = "arms_blower"
     }
 
     private static var cache: [String: Entity] = [:]
@@ -20,6 +21,18 @@ enum ModelLibrary {
     static func prop(_ kind: PropKind, _ template: Int) -> String {
         kind.rawValue + "_" + ["a", "b", "c", "d", "e"][template]
     }
+
+    /// Alətin modeli və onu tutan əllər.
+    static func tool(_ tool: Tool) -> (body: Name, arms: Name) {
+        switch tool {
+        case .shovel: (.shovel, .arms)
+        case .wide: (.wide, .arms)
+        case .breaker: (.breaker, .arms)
+        case .blower: (.blower, .blowerArms)
+        }
+    }
+
+    static func item(_ kind: LostItemKind) -> String { "item_" + kind.rawValue }
 
     static func clone(_ name: Name) -> Entity? { clone(file: name.rawValue) }
 

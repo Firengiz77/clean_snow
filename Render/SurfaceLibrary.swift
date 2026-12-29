@@ -22,8 +22,8 @@ enum SurfaceLibrary {
         case "snow": "snow"
         case "brick", "brick_dark": "brick"
         case "wood", "wood_old", "siding", "trim", "door_a", "door_b": "wood"
-        case "steel", "iron", "blade": "metal"
-        case "glove", "cuff", "sleeve": "fabric"
+        case "steel", "iron", "blade", "gold": "metal"
+        case "glove", "cuff", "sleeve", "cloth_red", "cloth_cream", "fur": "fabric"
         case "stone", "plaster", "roof": "stone"
         case "bark", "birch": "bark"
         case "needles", "leaves": "leaf"
@@ -41,8 +41,8 @@ enum SurfaceLibrary {
 
     static func finish(of name: String) -> Finish? {
         switch name {
-        case "window", "bulb", "curtain": nil   // işıq verənlər
-        case "paint_red", "paint_teal", "paint_amber": Finish(stains: "paint", roughness: 0.75, clearcoat: 1)
+        case "window", "bulb", "curtain", "screen": nil   // işıq verənlər
+        case "paint_red", "paint_teal", "paint_amber", "paint_orange": Finish(stains: "paint", roughness: 0.75, clearcoat: 1)
         case "glass": Finish(stains: "smooth", roughness: 0.14, clearcoat: 1)
         case "ice": Finish(stains: "smooth", roughness: 0.12, clearcoat: 1)
         case "headlight", "taillight": Finish(stains: "smooth", roughness: 0.2, clearcoat: 1)
@@ -50,6 +50,9 @@ enum SurfaceLibrary {
         case "plate": Finish(stains: "smooth", roughness: 0.6)
         case "rubber": Finish(stains: "smooth", roughness: 1.3)
         case "steel": Finish(stains: "metal", roughness: 0.5, metallic: 1)
+        case "gold": Finish(stains: "metal", roughness: 0.45, metallic: 1)
+        case "leather": Finish(stains: "smooth", roughness: 0.9)
+        case "paper": Finish(stains: "smooth", roughness: 1.2)
         case "iron": Finish(stains: "metal", roughness: 0.75, metallic: 0.6)
         case "blade": Finish(stains: "blade", roughness: 0.85, metallic: 1)
         case "door_a", "door_b": Finish(stains: "painted", roughness: 0.6, clearcoat: 0.3)

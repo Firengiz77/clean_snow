@@ -26,7 +26,7 @@ struct HUDView: View {
             Spacer()
             if session.isFirstPerson, session.phase == .playing {
                 Button { session.isShovelRaised.toggle() } label: {
-                    Label(session.isShovelRaised ? "Kürəyi endir" : "Kürəyi qaldır",
+                    Label(session.isShovelRaised ? session.tool.lowerLabel : session.tool.raiseLabel,
                           systemImage: session.isShovelRaised ? "arrow.down" : "arrow.up")
                 }
                 .buttonStyle(.borderedProminent)
@@ -38,13 +38,17 @@ struct HUDView: View {
                 ItemCard(item: item) { session.decide(item, sell: $0) }
             } else if session.phase == .morning {
                 hint("Səhər açılır, adamlar yola çıxır")
-            } else if session.showsHint {
-                hint(session.isFirstPerson
-                    ? "Barmağı yuxarı sürüşdür: irəli. Yana: dön. Aşağı: geri. Qarı yaşıl sahələrə tök, maşının qarını barmaqla it."
-                    : "Qarı yaşıl sahələrə tök. Maşının üstündəki qarı barmaqla kənara it.")
+            } else if session.showsHint, session.tutorial == nil {
+                hint(session.plan.news)
             }
         }
         .padding(.bottom, 8)
+        .overlay {
+            if let step = session.tutorial?.step, session.pendingItem == nil, session.phase == .playing {
+                TutorialView(step: step, isFirstPerson: session.isFirstPerson)
+            }
+        }
+        .animation(.easeInOut(duration: 0.3), value: session.tutorial?.step)
     }
 
     private func hint(_ text: String) -> some View {

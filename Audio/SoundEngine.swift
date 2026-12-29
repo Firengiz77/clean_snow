@@ -5,6 +5,7 @@ import Synchronization
 private final class SoundParameters: Sendable {
     private let speed = Atomic<UInt32>(0), load = Atomic<UInt32>(0)
     private let fresh = Atomic<UInt32>(0), hard = Atomic<UInt32>(0), ice = Atomic<UInt32>(0)
+    private let pitch = Atomic<UInt32>(Float(1).bitPattern), strike = Atomic<UInt32>(0), motor = Atomic<UInt32>(0), storm = Atomic<UInt32>(0)
     private let on = Atomic<Bool>(false)
     private let thud = Atomic<Bool>(false)
 
@@ -17,6 +18,10 @@ private final class SoundParameters: Sendable {
         fresh.store(f.fresh.bitPattern, ordering: .relaxed)
         hard.store(f.hard.bitPattern, ordering: .relaxed)
         ice.store(f.ice.bitPattern, ordering: .relaxed)
+        pitch.store(f.pitch.bitPattern, ordering: .relaxed)
+        strike.store(f.strike.bitPattern, ordering: .relaxed)
+        motor.store(f.motor.bitPattern, ordering: .relaxed)
+        storm.store(f.storm.bitPattern, ordering: .relaxed)
     }
 
     func setOn(_ value: Bool) { on.store(value, ordering: .relaxed) }
@@ -29,6 +34,10 @@ private final class SoundParameters: Sendable {
         f.fresh = Float(bitPattern: fresh.load(ordering: .relaxed))
         f.hard = Float(bitPattern: hard.load(ordering: .relaxed))
         f.ice = Float(bitPattern: ice.load(ordering: .relaxed))
+        f.pitch = Float(bitPattern: pitch.load(ordering: .relaxed))
+        f.strike = Float(bitPattern: strike.load(ordering: .relaxed))
+        f.motor = Float(bitPattern: motor.load(ordering: .relaxed))
+        f.storm = Float(bitPattern: storm.load(ordering: .relaxed))
         return f
     }
 }
