@@ -18,6 +18,9 @@ final class StreetScene {
     private var ground: GroundMaterial?
     private var yards: [ModelEntity] = []
     private var lift: Float = 0
+    private let moon = DirectionalLight()
+    private var hasShadow = false
+    private var shadowSize: Float = 0
     let layout: StreetLayout
 
     init(layout: StreetLayout) {
@@ -70,10 +73,11 @@ final class StreetScene {
     func apply(_ pose: ViewPose) {
         camera.look(at: pose.eye + pose.forward, from: pose.eye, relativeTo: nil)
         camera.camera.fieldOfViewInDegrees = pose.fovDegrees
+        moveShadow(pose)
     }
 
     /// Vizual addımlar (step 4) buradan açılıb-bağlanır.
-    /// 0 düz rəngli qar, 1 həqiqi hündürlük, 2 modellər, 3 küçənin əşyaları, 4 normal map, 5 PBR.
+    /// 0 düz rəngli qar, 1 həqiqi hündürlük, 2 modellər, 3 küçənin əşyaları, 4 normal map, 5 PBR, 6 ay kölgəsi.
     func apply(visualStep: Int) {
         let isRaised = visualStep >= 1 && surface != nil
         surface?.entity.isEnabled = isRaised
@@ -85,6 +89,10 @@ final class StreetScene {
         props.isEnabled = visualStep >= 3
         furnitureBoxes.isEnabled = visualStep < 3
         surface?.apply(visualStep: visualStep)
+        hasShadow = visualStep >= 6
+        shadowSize = 0
+        if !hasShadow { moon.shadow = nil }
+        moon.light.intensity = hasShadow ? MoonShadow.moonIntensity : 1800
         for yard in yards { yard.model?.materials = [ground?.yard(visualStep: visualStep) ?? Self.yardPlain] }
         for part in [models, props, shovel.root] { SurfaceLibrary.dress(part, visualStep: visualStep) }
     }
@@ -106,11 +114,20 @@ final class StreetScene {
     }
 
     private func buildLights() {
-        let moon = DirectionalLight()
         moon.light.color = UIColor(red: 0.72, green: 0.82, blue: 1, alpha: 1)
         moon.light.intensity = 1800
-        moon.look(at: .zero, from: [-4, 10, 3], relativeTo: nil)
+        moon.look(at: .zero, from: MoonShadow.toMoon * 12, relativeTo: nil)
         root.addChild(moon)
+    }
+
+    /// VISUAL_STEP 6: kölgə xəritəsi oyunçunun ətrafını, yuxarıdan baxışda isə bütün küçəni örtür.
+    private func moveShadow(_ pose: ViewPose) {
+        guard hasShadow else { return }
+        let area = MoonShadow.area(for: pose)
+        moon.position = area.origin
+        guard area.size != shadowSize else { return }
+        shadowSize = area.size
+        moon.shadow = .init(shadowProjection: .fixed(zNear: 0.1, zFar: MoonShadow.depth, orthographicScale: area.size), depthBias: 1)
     }
 
     private func buildGround() {

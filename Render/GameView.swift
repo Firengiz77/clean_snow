@@ -71,6 +71,7 @@ final class StreetARView: ARView {
         appliedStep = visualStep
         street.apply(visualStep: visualStep)
         actors.visualStep = visualStep
+        environment.lighting.intensityExponent = visualStep >= 6 ? MoonShadow.ambientExponent : 0
     }
 
     func setFeedback(sound isSoundOn: Bool, haptics isHapticsOn: Bool, isActive: Bool) {

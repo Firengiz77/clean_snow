@@ -5,6 +5,8 @@ import Testing
 
 @MainActor
 struct SurfaceTests {
+    private let layout = StreetLayout.first
+
     private var files: [String] {
         ModelLibrary.Name.allCases.map(\.rawValue) + PropKind.allCases.flatMap { kind in (0..<kind.templates).map { ModelLibrary.prop(kind, $0) } }
     }
@@ -40,7 +42,6 @@ struct SurfaceTests {
     }
 
     @Test func groundShaderLoads() throws {
-        let layout = StreetLayout.first
         let map = try #require(SnowColorMap(grid: SnowWorld(layout: layout).grid, layout: layout))
         let ground = try #require(GroundMaterial(map: map))
         #expect(ground.street(visualStep: 3) == nil && ground.street(visualStep: 4) != nil && ground.yard(visualStep: 4) != nil)
@@ -87,5 +88,38 @@ struct SurfaceTests {
             let r = Float(SnowColorMap.state(thickness: h, kind: .fresh, trail: .zero).x) / 255
             #expect(abs(r * r * SnowColorMap.fullThickness - h) < 0.002 + h * 0.01)
         }
+    }
+
+    // MARK: VISUAL_STEP 6
+
+    /// Kamera azca tərpənəndə xəritə ya yerində qalır, ya tam addımla sürüşür: kölgə kənarı titrəmir.
+    @Test func shadowMapMovesInWholeSteps() {
+        let (right, up) = MoonShadow.axes
+        for i in 0..<200 {
+            let t = Float(i) * 0.013
+            let pose = ViewPose.eyes(body: [t, 9 - t * 2], heading: normalize([sin(t), -cos(t)]), bob: 0.01)
+            let area = MoonShadow.area(for: pose), step = area.size / 128
+            for axis in [right, up] {
+                let cells = dot(area.origin, axis) / step
+                #expect(abs(cells - cells.rounded()) < 0.01)
+            }
+        }
+    }
+
+    /// Kürək və oyunçunun ayağının altı həmişə xəritədədir, yuxarıdan baxışda bütün küçə.
+    @Test func shadowMapCoversWhatMatters() {
+        let (right, up) = MoonShadow.axes
+        func covers(_ area: MoonShadow.Area, _ p: SIMD3<Float>) -> Bool {
+            max(abs(dot(p - area.origin, right)), abs(dot(p - area.origin, up))) < area.size / 2
+        }
+        for i in 0..<16 {
+            let a = Float(i) * .pi / 8, h = SIMD2<Float>(sin(a), -cos(a)), tip = h * SnowConfig().bodyReach
+            let area = MoonShadow.area(for: .eyes(body: .zero, heading: h, bob: 0))
+            #expect(covers(area, [0, 0, 0]) && covers(area, [tip.x, 0.4, tip.y]) && covers(area, [h.x * 10, 0, h.y * 10]))
+        }
+        let b = layout.bounds, rig = CameraRig(aspect: 0.46, bounds: b)
+        let top = MoonShadow.area(for: ViewPose(eye: rig.eye, forward: normalize(rig.target - rig.eye), fovDegrees: 32))
+        for car in layout.cars { #expect(covers(top, [car.center.x, 1, car.center.y])) }
+        #expect(covers(top, [b.minX, 0, b.minZ]) && covers(top, [b.maxX, 0, b.maxZ]))
     }
 }

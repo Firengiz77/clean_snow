@@ -92,8 +92,10 @@ def fence(name, seed, missing=(), deep=1.0, rails=False):
     """2 m-lik panel, x boyunca; mərkəzi (0,0)."""
     r = random.Random(seed)
     p = []
-    p.append(box((0.1, 0.1, 1.2), (-0.95, 0, 0.55), "wood_old", 0.012))
-    p.append(box((0.15, 0.15, 0.09 * deep), (-0.95, 0, 1.19), "snow", 0.04, segments=3))
+    # Dirək iki ucdadır: qonşu panel yoxdursa (darvaza), tirlər havada qalmır. Qonşu varsa, dirəklər üst-üstə düşür.
+    for x in (-0.95, 0.97):
+        p.append(box((0.1, 0.1, 1.2), (x, 0, 0.55), "wood_old", 0.012))
+        p.append(box((0.15, 0.15, 0.09 * deep), (x, 0, 1.19), "snow", 0.04, segments=3))
     for z in ([0.35, 0.65, 0.95] if rails else [0.3, 0.82]):
         p.append(box((2.0, 0.045, 0.09), (0, 0.03, z), "wood_old", 0.008, Matrix.Rotation(r.uniform(-0.012, 0.012), 4, "Y")))
         p.append(box((1.86, 0.06, 0.045 * deep), (0, 0.035, z + 0.06), "snow", 0.02, segments=3))
