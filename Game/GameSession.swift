@@ -26,7 +26,8 @@ final class GameSession {
     @ObservationIgnored private(set) var roofs: [RoofSnow] = []
     @ObservationIgnored private(set) var walkers: [Walker] = []
     /// Bu kadrda maşından yerə qar düşdü.
-    @ObservationIgnored private(set) var didRoofLand = false
+    var didRoofLand: Bool { !landedRoofs.isEmpty }
+    @ObservationIgnored private(set) var landedRoofs: [Int] = []
     @ObservationIgnored private var clock: GameClock
     @ObservationIgnored private var coverage: Coverage
     @ObservationIgnored private var sinceCheck: Float = 0
@@ -143,11 +144,11 @@ final class GameSession {
     // MARK: Kadr
 
     func update(dt rawDt: Float) {
-        didRoofLand = false
+        landedRoofs = []
         guard !isPaused, phase == .playing || phase == .morning else { return }
         let dt = min(max(rawDt, 0), 0.25)
         world.update(dt: dt)
-        for i in roofs.indices where roofs[i].update(dt: dt, on: world.grid, rules: rules) { didRoofLand = true }
+        for i in roofs.indices where roofs[i].update(dt: dt, on: world.grid, rules: rules) { landedRoofs.append(i) }
 
         if phase == .playing {
             clock.advance(dt)

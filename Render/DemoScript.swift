@@ -1,13 +1,19 @@
 #if DEBUG
 import Foundation
 
-/// Əvvəl/sonra şəkilləri üçün təkrarlanan səhnə: `-demo push|turn|car|walk`.
+/// Əvvəl/sonra şəkilləri üçün təkrarlanan səhnə: `-demo push|turn|car|back|ice|roof|walk`.
+/// `-freeze 140` həmin kadrda vaxtı dayandırır: hərəkətin ortası da hər dəfə eyni çəkilir.
 /// Kadr vaxtı sabitdir, ona görə kamera hər dəfə eyni yerdə dayanır.
 @MainActor
 final class DemoScript {
     private let moves: [(input: SIMD2<Float>, frames: Int)]
     private var frame = 0
     private let raised: Bool
+    /// Bu kadrda kürək yerə endirilir.
+    private var lowersAt = -1
+    /// Bu kadrda 2-ci maşının qarı yola itələnir.
+    private var pushesRoofAt = -1
+    private let freeze = UserDefaults.standard.integer(forKey: "freeze")
 
     init?() {
         guard let name = UserDefaults.standard.string(forKey: "demo") else { return nil }
@@ -16,6 +22,12 @@ final class DemoScript {
         case "push": moves = [([0, 1], 110), ([0, -1], 26)]
         case "turn": moves = [([0, 1], 70), ([1, 0], 38)]
         case "car": moves = [([0, 1], 60), ([-1, 0], 40)]
+        case "ice":
+            moves = [([0, 1], 190)]
+            lowersAt = 125
+        case "roof":
+            moves = [([0, 1], 62)]
+            pushesRoofAt = 90
         case "back": moves = [([1, 0], 74)]
         // Hərəkətdə titrəməni görmək üçün dayanmadan gəzir.
         default: moves = [([0, 1], 150), ([0.8, 0.3], 60), ([0, 1], 90), ([-1, 0], 60)]
@@ -27,6 +39,9 @@ final class DemoScript {
             game.startNight(seed: 1)
             game.isShovelRaised = raised
         }
+        if freeze > 0, frame >= freeze { return 0 }
+        if frame == lowersAt { game.isShovelRaised = false }
+        if frame == pushesRoofAt { game.pushRoof(car: 1, swipe: [-1, 0]) }
         var left = frame
         let move = moves.first { left -= $0.frames; return left < 0 }
         game.steer(move?.input ?? .zero)

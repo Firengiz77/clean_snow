@@ -15,7 +15,7 @@ struct SceneSetupTests {
     @Test func newInstallStartsInFirstPersonWithRaisedSnow() throws {
         let defaults = try #require(UserDefaults(suiteName: "test-\(UUID().uuidString)"))
         let settings = AppSettings(defaults: defaults)
-        #expect(settings.isFirstPerson && settings.visualStep == 9)
+        #expect(settings.isFirstPerson && settings.visualStep == 10)
         settings.visualStep = 0
         #expect(AppSettings(defaults: defaults).visualStep == 0)
     }

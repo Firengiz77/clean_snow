@@ -21,6 +21,8 @@ final class StreetScene {
     private var lift: Float = 0
     private let moon = DirectionalLight()
     let sky = NightSky()
+    /// VISUAL_STEP 10.
+    let particles = ParticleCloud()
     private var hasShadow = false
     private var shadowSize: Float = 0
     private var hasSky = false
@@ -41,6 +43,7 @@ final class StreetScene {
         buildHouses()
         buildCars()
         root.addChild(shovel.root)
+        if let particles { root.addChild(particles.entity) }
         buildSurroundings()
         buildModels()
         buildProps()
@@ -109,7 +112,7 @@ final class StreetScene {
     private static func color(_ c: SIMD3<Float>) -> UIColor { UIColor(red: CGFloat(c.x), green: CGFloat(c.y), blue: CGFloat(c.z), alpha: 1) }
 
     /// Vizual addımlar (step 4) buradan açılıb-bağlanır.
-    /// 0 düz rəngli qar, 1 həqiqi hündürlük, 2 modellər, 3 küçənin əşyaları, 4 normal map, 5 PBR, 6 ay kölgəsi, 7 ambient occlusion, 8 HDRI göyü, 9 duman.
+    /// 0 düz rəngli qar, 1 həqiqi hündürlük, 2 modellər, 3 küçənin əşyaları, 4 normal map, 5 PBR, 6 ay kölgəsi, 7 ambient occlusion, 8 HDRI göyü, 9 duman, 10 hissəciklər.
     func apply(visualStep: Int) {
         let isRaised = visualStep >= 1 && surface != nil
         surface?.entity.isEnabled = isRaised
@@ -121,6 +124,7 @@ final class StreetScene {
         props.isEnabled = visualStep >= 3
         furnitureBoxes.isEnabled = visualStep < 3
         surface?.apply(visualStep: visualStep)
+        particles?.entity.isEnabled = visualStep >= 10
         hasShadow = visualStep >= 6
         shadowSize = 0
         if !hasShadow { moon.shadow = nil }
@@ -265,7 +269,7 @@ final class StreetScene {
     static let yardColor = UIColor(red: 0.42, green: 0.5, blue: 0.64, alpha: 1)
     private static let yardPlain = SimpleMaterial(color: yardColor, roughness: 0.9, isMetallic: false)
 
-    static let lampRows: [Float] = [-10.5, -3.5, 3.5, 10.5]
+    nonisolated static let lampRows: [Float] = [-10.5, -3.5, 3.5, 10.5]
 
     /// Göz səviyyəsindən küçənin ardı boş qalmasın: uzaq yer, evlər və fənərlər.
     private func buildSurroundings() {

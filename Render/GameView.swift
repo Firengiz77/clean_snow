@@ -144,6 +144,9 @@ final class StreetARView: ARView {
         street.apply(now)
         #if DEBUG
         if let look = Self.fixedLook { street.apply(look) }
+        street.particles?.update(from: game, pose: Self.fixedLook ?? now, dt: dt)
+        #else
+        street.particles?.update(from: game, pose: now, dt: dt)
         #endif
         street.shovel.arms.isEnabled = game.isFirstPerson && eyeBlend > 0.6
         street.moveShovel(to: shovel.position, heading: shovel.heading, isDown: shovel.isDown,
