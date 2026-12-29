@@ -1,0 +1,1 @@
+VISUAL_STEP 6: ay işığından kölgə əlavə et. Kürəyin və maşınların ətrafında kəskin olsun, titrəməsin. Heç nə havada durmuş kimi görünməsin. Lampaların hamısına kölgə vermə, FPS-i qoru.

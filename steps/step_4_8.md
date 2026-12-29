@@ -1,0 +1,1 @@
+VISUAL_STEP 8: düz rəngli göyü qarlı gecə HDRI-si ilə əvəz et, səhnəni onunla işıqlandır, buzda və maşınlarda əks olunsun. Ay işığının yönü göydəki ayla eyni olsun. 07:00-a yaxın yumşaq şəkildə səhər göyünə keçsin. HDRI yükləmək lazımdırsa, mənbəni və lisenziyanı göstərib əvvəl məndən soruş.

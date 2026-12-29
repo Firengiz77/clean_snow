@@ -1,0 +1,1 @@
+VISUAL_STEP 9: uzaq evlər yaxındakılar qədər aydındır. Uzaqlıqla artan duman əlavə et. Rəngi göydən gəlsin, lampaların yanında bir az isti olsun. Oyun sahəsinə toxunma.

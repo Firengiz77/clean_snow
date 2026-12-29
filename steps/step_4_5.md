@@ -1,0 +1,1 @@
+VISUAL_STEP 5: materialları PBR et. Təzə qar mat, buz parlaq, yaş asfalt yarıparlaq, maşın boyası parlaq, kürəyin metalı cızıqlı olsun. Rəng və roughness ləkələrlə dəyişsin. Təzə qar, bərk qar və buz gözlə seçilsin.

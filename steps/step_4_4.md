@@ -1,0 +1,1 @@
+VISUAL_STEP 4: səthlər plastik kimidir. Normal map əlavə et: qar dənələri, kürək izinin cızıqları, asfalt, kərpic, taxta. Biri iri, biri incə olmaqla iki ölçü istifadə et.

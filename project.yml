@@ -1,0 +1,59 @@
+name: SehereQeder
+options:
+  bundleIdPrefix: com.sehereqeder
+  deploymentTarget:
+    iOS: "18.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    TARGETED_DEVICE_FAMILY: "1"
+    CODE_SIGN_STYLE: Automatic
+    MARKETING_VERSION: "0.1"
+    CURRENT_PROJECT_VERSION: "1"
+targets:
+  SehereQeder:
+    type: application
+    platform: iOS
+    sources: [App, Game, Snow, Render, Audio, UI, Models]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.sehereqeder.game
+    info:
+      path: App/Info.plist
+      properties:
+        CFBundleDisplayName: Səhərə qədər
+        CFBundleDevelopmentRegion: az
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UILaunchScreen: {}
+        UIRequiresFullScreen: true
+        UIStatusBarHidden: true
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+  SehereQederTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [Tests]
+    dependencies: [{target: SehereQeder}]
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+  SehereQederUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [UITests]
+    dependencies: [{target: SehereQeder}]
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+schemes:
+  SehereQeder:
+    build:
+      targets:
+        SehereQeder: all
+        SehereQederTests: [test]
+        SehereQederUITests: [test]
+    run: {config: Debug}
+    test:
+      config: Debug
+      targets: [SehereQederTests, SehereQederUITests]

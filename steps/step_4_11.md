@@ -1,0 +1,1 @@
+VISUAL_STEP 11: lampalara, işıqlı pəncərələrə, buzdakı parıltıya və tapılan əşyaya bloom ver. Həddi yüksək tut: ağ qar parlamasın, ekran dumanlı olmasın.

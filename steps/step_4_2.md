@@ -1,0 +1,1 @@
+VISUAL_STEP 2: maşınlar, evlər, kürək və lampalar hələ kutudur. Blender varsa, Python ilə real ölçülərdə modellə: əsas gövdə, ikinci dərəcəli hissələr, xırda detallar. RealityKit üçün USDZ kimi çıxar. Real marka və loqo istifadə etmə. Fərqli bucaqlardan silueti yoxla, toqquşma sərhədlərini yenilə.

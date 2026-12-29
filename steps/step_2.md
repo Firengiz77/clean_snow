@@ -1,0 +1,5 @@
+- AVAudioEngine ilə səsləri kodla yarat: təzə qar (fışıltı), bərk qar (xırt-xırt), buz (çatlama və qopma).
+- Səsin gücü və tonu sürətdən və yığılan qardan asılı olsun, dayananda yumşaq sönsün, təkrar kimi eşidilməsin.
+- Arxa fonda sakit gecə küləyi.
+- Core Haptics ilə qar növünə uyğun titrəyiş, dəstəkləməyən cihazda xəta verməsin.
+- Səs və titrəyiş ayarlarda ayrıca sönsün. Zəngdən sonra səs bərpa olunsun.

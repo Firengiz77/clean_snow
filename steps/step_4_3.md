@@ -1,0 +1,1 @@
+VISUAL_STEP 3: küçə boşdur. Ağac, kol, hasar, zibil qabı, skamya və buz salxımı üçün 3-5 qəlib yarat, instancing ilə çoxalt. Ölçü, dönüş və aralıqlar fərqli olsun. Ön, orta və arxa plan dolsun, amma yolun və barmağın qabağı bağlanmasın.

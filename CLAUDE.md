@@ -1,0 +1,38 @@
+# Səhərə qədər
+
+iPhone üçün 3D oyun. Oyunçu gecə 04:00-dan 07:00-a qədər küçənin qarını barmaqla kürüyür.
+Əsas qayda: qar yox olmur, kürəyin qabağında yığılır və harasa tökülməlidir. Məqsəd ASMR kimi ləzzətli kürümədir.
+
+## Texnologiya
+
+- Swift 6, SwiftUI (menyular), RealityKit (`ARView`, `cameraMode: .nonAR`, kamera icazəsi istənmir), Metal
+- iOS 18+, yalnız iPhone, yalnız portret, kamera yuxarıdan maili baxır
+- Kənar kitabxana yoxdur. API-dən əmin deyilsənsə, Apple sənədlərini yoxla.
+- `.xcodeproj` git-də saxlanmır, `project.yml`-dən yaradılır.
+
+## Əmrlər
+
+```sh
+xcodegen generate     # fayl əlavə ediləndə/silinəndə də lazımdır
+xcodebuild build -project SehereQeder.xcodeproj -scheme SehereQeder -destination 'platform=iOS Simulator,name=iPhone 17' -derivedDataPath build
+xcodebuild test  -project SehereQeder.xcodeproj -scheme SehereQeder -destination 'platform=iOS Simulator,name=iPhone 17' -derivedDataPath build
+```
+
+Yalnız məntiq testləri: `-only-testing:SehereQederTests`.
+
+## Qovluqlar
+
+- `App` giriş nöqtəsi, `Models` ayarlar və sadə tiplər, `UI` SwiftUI ekranları
+- `Snow` qar şəbəkəsi və kürək (saf məntiq), `Game` küçə planı və oyun qaydaları (saf məntiq)
+- `Render` RealityKit səhnəsi, `Audio` səs sintezi və titrəyiş
+- `Tests` məntiq testləri, `UITests` toxunuşla oyun testi, `steps` mərhələlərin tapşırıqları
+
+`VISUAL_STEP = 0...12` ayarı (`AppSettings.visualStep`) debug menyusundan dəyişir. Hər vizual addım bununla açılıb-bağlanır.
+
+## Qaydalar
+
+- Yalnız istənilən mərhələni et, sonda build və testlər keçsin, commit et.
+- Qar məntiqi RealityKit-dən asılı olmasın.
+- Oyundakı mətnlər Azərbaycan dilində olsun.
+- Vizual addımlarda `.claude/skills/gercekci-sahne` qaydalarına əməl et: eyni kameradan əvvəl/sonra şəkli çək və müqayisə et, fərq görünmürsə gücləndir, hərəkətdə titrəmə, iç-içə keçmə və havada qalan əşya olub-olmadığını yoxla.
+- Hədəf real iPhone-da 60 FPS-dir. Simulyatorun FPS-i ölçü sayılmır, telefonda ölçməyi istifadəçidən istə.

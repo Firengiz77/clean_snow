@@ -1,0 +1,1 @@
+VISUAL_STEP 12: kölgələr azca göy, işıqlar azca narıncı, kontrast bir az yüksək olsun. Kənarları çox az qaralt, incə gren əlavə et. Qar ağ qalsın, gizli əşyalar itməsin. Addım 0 ilə 12-ni yan-yana göstər.

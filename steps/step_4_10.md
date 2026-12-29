@@ -1,0 +1,1 @@
+VISUAL_STEP 10: kürəyin qara dəydiyi yerdən qar tozu çıxsın, sürətə görə çoxalsın, yumşaq itsin. Buzda qırıntılar, maşından düşən qatda qar buludu olsun. Yüngül qar yağsın. Hissəciklər kürəyin qabağını örtməsin.

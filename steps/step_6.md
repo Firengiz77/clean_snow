@@ -1,0 +1,6 @@
+- İkon, açılış ekranı, müxtəlif iPhone ölçüləri.
+- Yüksək, orta və aşağı qrafika səviyyəsi. Köhnə telefonda ağır addımlar yüngülləşsin.
+- FPS, yaddaş, qızma və batareyanı yoxla.
+- "Hərəkəti azalt" və menyularda VoiceOver.
+- Məxfilik manifesti, Azərbaycan, türk və ingilis dilində App Store mətnləri.
+- Mənim edəcəyim addımları siyahı ilə ver. Heç nəyi özün göndərmə.

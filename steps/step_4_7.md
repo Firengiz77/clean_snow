@@ -1,0 +1,1 @@
+VISUAL_STEP 7: maşınların altı, divar dibləri və qar yığınının kənarları çox işıqlıdır. Yumşaq ambient occlusion əlavə et. Tərpənməyən əşyalarda hazır (baked) AO istifadə et, qarda qalınlıqdan hesabla. Açıq qar çirkli görünməsin.

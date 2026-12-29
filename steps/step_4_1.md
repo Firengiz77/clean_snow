@@ -1,0 +1,1 @@
+VISUAL_STEP 1: qar düz rəng kimi görünür. SnowGrid qalınlığı ilə səthin nöqtələrini həqiqətən qaldır. Kürəyin izi çökük, kənarları və yığılan qar qabarıq olsun. İri təpəciklərin üstünə xırda dalğalar əlavə et. Yalnız dəyişən hissəni yenilə.
