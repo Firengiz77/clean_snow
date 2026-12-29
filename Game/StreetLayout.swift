@@ -34,6 +34,8 @@ struct StreetLayout: Sendable {
     /// Donmuş gölməçələr.
     var icePatches: [GroundRect]
     var shovelStart: SIMD2<Float>
+    /// Səkidə, evlərin divarına söykənən əşyalar. Kürək və qar onlara girmir.
+    var furniture: [(kind: PropKind, template: Int, area: GroundRect)]
     /// Səhər adamların haradan hara getdiyi.
     var walks: [(from: SIMD2<Float>, to: SIMD2<Float>)]
 
@@ -42,7 +44,7 @@ struct StreetLayout: Sendable {
 
     /// Kürəyin və qarın girə bilmədiyi yer.
     func isBlocked(_ p: SIMD2<Float>) -> Bool {
-        houses.contains { $0.contains(p) } || cars.contains { car in
+        houses.contains { $0.contains(p) } || furniture.contains { $0.area.contains(p) } || cars.contains { car in
             guard car.contains(p) else { return false }
             let q = abs(p - car.center) - (car.size / 2 - Self.carCorner)
             return q.x <= 0 || q.y <= 0 || length(q) < Self.carCorner
@@ -85,6 +87,13 @@ struct StreetLayout: Sendable {
             GroundRect(minX: -1.0, maxX: 0.4, minZ: -3.6, maxZ: -1.8),
         ],
         shovelStart: [-0.4, 9],
+        furniture: [
+            (.bench, 0, GroundRect(minX: -4.2, maxX: -3.6, minZ: -4.85, maxZ: -3.35)),
+            (.bin, 0, GroundRect(minX: -4.2, maxX: -3.5, minZ: -10.6, maxZ: -9.95)),
+            (.bin, 1, GroundRect(minX: -4.2, maxX: -3.6, minZ: 4.2, maxZ: 4.8)),
+            (.bin, 2, GroundRect(minX: -4.2, maxX: -3.6, minZ: 3.5, maxZ: 4.1)),
+            (.bench, 1, GroundRect(minX: -4.2, maxX: -3.6, minZ: 9.65, maxZ: 11.15)),
+        ],
         walks: [
             (from: [-4, -7], to: [-0.4, 11.7]),
             (from: [-4, 7], to: [1.2, 0]),

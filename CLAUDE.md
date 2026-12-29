@@ -20,6 +20,15 @@ xcodebuild test  -project SehereQeder.xcodeproj -scheme SehereQeder -destination
 
 Yalnız məntiq testləri: `-only-testing:SehereQederTests`.
 
+3D modellər `Resources/Models3D/*.usdz` Blender skriptlərindən yaranır, əl ilə dəyişmə:
+
+```sh
+blender -b -P tools/blender/step2.py -- <şəkil qovluğu>   # maşın, ev, kürək, əllər, lampa
+blender -b -P tools/blender/step3.py -- <şəkil qovluğu>   # ağac, kol, hasar, qab, skamya, buz
+```
+
+Əvvəl/sonra şəkli üçün eyni kamera (DEBUG): `xcrun simctl launch "iPhone 17" com.sehereqeder.game -demo push -VISUAL_STEP 3` (`push`, `turn`, `car`, `back`, `walk`).
+
 ## Qovluqlar
 
 - `App` giriş nöqtəsi, `Models` ayarlar və sadə tiplər, `UI` SwiftUI ekranları

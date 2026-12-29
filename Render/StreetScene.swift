@@ -10,6 +10,9 @@ final class StreetScene {
     /// VISUAL_STEP 0-1: kutular, 2-dən sonra Blender modelləri.
     private let boxes = Entity()
     private let models = Entity()
+    /// VISUAL_STEP 3. Ondan əvvəl səkidəki əşyalar kutu kimi görünür, çünki toqquşmaları var.
+    private var props = Entity()
+    private let furnitureBoxes = Entity()
     private var flatSnow: Entity?
     private var surface: SnowSurface?
     private var lift: Float = 0
@@ -30,6 +33,7 @@ final class StreetScene {
         root.addChild(shovel.root)
         buildSurroundings()
         buildModels()
+        buildProps()
         buildDumpSigns()
     }
 
@@ -74,6 +78,8 @@ final class StreetScene {
         boxes.isEnabled = !isModelled
         models.isEnabled = isModelled
         shovel.apply(isModelled: isModelled)
+        props.isEnabled = visualStep >= 3
+        furnitureBoxes.isEnabled = visualStep < 3
     }
 
     static func box(_ size: SIMD3<Float>, _ color: UIColor, at position: SIMD3<Float>, corner: Float = 0) -> ModelEntity {
@@ -156,6 +162,16 @@ final class StreetScene {
         }
     }
 
+    private func buildProps() {
+        for item in layout.furniture {
+            let height: Float = item.kind == .bench ? 0.45 : 0.95
+            furnitureBoxes.addChild(Self.box([item.area.size.x, height, item.area.size.y], .darkGray, at: [item.area.center.x, height / 2, item.area.center.y]))
+        }
+        props = StreetProps.build(PropPlan.make(layout: layout))
+        root.addChild(furnitureBoxes)
+        root.addChild(props)
+    }
+
     private func addModel(_ name: ModelLibrary.Name, x: Float, z: Float, turn: Float = 0) {
         guard let e = ModelLibrary.clone(name) else { return }
         let holder = Entity()
@@ -172,8 +188,8 @@ final class StreetScene {
             addModel(name, x: house.maxX, z: house.center.y)
         }
         let b = layout.bounds
-        for (name, z) in [(ModelLibrary.Name.housePlaster, -16.8), (.houseSiding, -5.8), (.houseBrick, 5.2), (.housePlaster, 16.2)] as [(ModelLibrary.Name, Float)] {
-            addModel(name, x: b.maxX + 3.2, z: z, turn: .pi)
+        for (name, house) in zip([ModelLibrary.Name.housePlaster, .houseSiding, .houseBrick, .housePlaster], PropPlan.farHouses) {
+            addModel(name, x: b.maxX + 3.2, z: house.0, turn: .pi)
         }
         for (name, x) in [(ModelLibrary.Name.houseSiding, -11.5), (.housePlaster, -0.6), (.houseBrick, 10.4)] as [(ModelLibrary.Name, Float)] {
             addModel(name, x: x, z: b.minZ - 10, turn: -.pi / 2)

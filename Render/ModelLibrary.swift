@@ -11,17 +11,24 @@ enum ModelLibrary {
         case lamp, shovel, arms
     }
 
-    private static var cache: [Name: Entity] = [:]
+    private static var cache: [String: Entity] = [:]
 
     static func car(_ i: Int) -> Name { [.carSedan, .carHatch, .carWagon][i % 3] }
     static func carSnow(_ i: Int) -> Name { [.carSedanSnow, .carHatchSnow, .carWagonSnow][i % 3] }
 
-    static func clone(_ name: Name) -> Entity? {
+    /// Step 3 qəlibləri: tree_a, tree_b, ...
+    static func prop(_ kind: PropKind, _ template: Int) -> String {
+        kind.rawValue + "_" + ["a", "b", "c", "d", "e"][template]
+    }
+
+    static func clone(_ name: Name) -> Entity? { clone(file: name.rawValue) }
+
+    static func clone(file name: String) -> Entity? {
         if cache[name] == nil {
             do {
-                cache[name] = try Entity.load(named: name.rawValue, in: .main)
+                cache[name] = try Entity.load(named: name, in: .main)
             } catch {
-                assertionFailure("Model oxunmadı: \(name.rawValue): \(error)")
+                assertionFailure("Model oxunmadı: \(name): \(error)")
             }
         }
         return cache[name]?.clone(recursive: true)

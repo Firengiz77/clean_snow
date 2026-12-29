@@ -191,7 +191,7 @@ final class GameSession {
         for kind in LostItemKind.allCases {
             while true {
                 let p = SIMD2<Float>(.random(in: area.minX..<area.maxX, using: &random), .random(in: area.minZ..<area.maxZ, using: &random))
-                let isFree = !layout.cars.contains { $0.expanded(by: 0.45).contains(p) }
+                let isFree = !(layout.cars + layout.furniture.map(\.area)).contains { $0.expanded(by: 0.45).contains(p) }
                     && distance(p, layout.shovelStart) > 1.5
                     && items.allSatisfy { distance($0.position, p) > 2 }
                 if isFree { items.append(LostItem(kind: kind, position: p)); break }
