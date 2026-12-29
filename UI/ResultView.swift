@@ -9,34 +9,37 @@ struct ResultView: View {
     let menu: () -> Void
 
     var body: some View {
-        VStack(spacing: 14) {
-            Text("Səhər açıldı").font(.title.bold())
-            HStack {
-                ForEach(0..<3, id: \.self) { i in
-                    Image(systemName: i < result.stars ? "star.fill" : "star")
+        FittingScroll {
+            VStack(spacing: 14) {
+                Text("Səhər açıldı").font(.title.bold()).accessibilityAddTraits(.isHeader)
+                HStack {
+                    ForEach(0..<3, id: \.self) { i in
+                        Image(systemName: i < result.stars ? "star.fill" : "star")
+                    }
                 }
+                .font(.largeTitle)
+                .foregroundStyle(.yellow)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("\(result.stars) ulduz")
+                VStack(spacing: 8) {
+                    LabeledContent("Təmizlənib", value: "\(result.percent)%")
+                    LabeledContent("Pul", value: "+\(result.money) ₼")
+                    LabeledContent("Hörmət", value: "+\(result.respect)")
+                }
+                Text(result.someoneSlipped ? "Qarlı yerdə biri sürüşdü." : "Hamı təmiz yolla rahat keçdi.")
+                    .multilineTextAlignment(.center)
+                    .foregroundStyle(.secondary)
+                if result.stars > 0, !plan.story.text.isEmpty {
+                    PageView(number: plan.number, page: plan.story)
+                } else if result.stars == 0 {
+                    Text("Hekayənin davamı üçün ən azı bir ulduz lazımdır.").foregroundStyle(.orange).multilineTextAlignment(.center)
+                }
+                buttons
             }
-            .font(.largeTitle)
-            .foregroundStyle(.yellow)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("\(result.stars) ulduz")
-            VStack(spacing: 8) {
-                LabeledContent("Təmizlənib", value: "\(result.percent)%")
-                LabeledContent("Pul", value: "+\(result.money) ₼")
-                LabeledContent("Hörmət", value: "+\(result.respect)")
-            }
-            Text(result.someoneSlipped ? "Qarlı yerdə biri sürüşdü." : "Hamı təmiz yolla rahat keçdi.")
-                .foregroundStyle(.secondary)
-            if result.stars > 0, !plan.story.text.isEmpty {
-                PageView(number: plan.number, page: plan.story)
-            } else if result.stars == 0 {
-                Text("Hekayənin davamı üçün ən azı bir ulduz lazımdır.").foregroundStyle(.orange).multilineTextAlignment(.center)
-            }
-            buttons
+            .padding(22)
+            .background(.ultraThinMaterial, in: .rect(cornerRadius: 24))
+            .padding(18)
         }
-        .padding(22)
-        .background(.ultraThinMaterial, in: .rect(cornerRadius: 24))
-        .padding(18)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(.black.opacity(0.45))
     }
@@ -54,8 +57,8 @@ struct ResultView: View {
             }
         }
         HStack {
-            Button(action: again) { Text("Yenidən").frame(maxWidth: .infinity) }
-            Button(action: menu) { Text("Menyu").frame(maxWidth: .infinity) }
+            Button(action: again) { Text("Yenidən").lineLimit(1).minimumScaleFactor(0.6).frame(maxWidth: .infinity) }
+            Button(action: menu) { Text("Menyu").lineLimit(1).minimumScaleFactor(0.6).frame(maxWidth: .infinity) }
         }
         .buttonStyle(.bordered)
         .controlSize(.large)
@@ -80,5 +83,20 @@ struct PageView: View {
         .padding(14)
         .background(.black.opacity(0.3), in: .rect(cornerRadius: 14))
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// Kiçik ekranda və ya iri şriftdə məzmun sığmırsa, sürüşür; sığırsa, ortada durur.
+struct FittingScroll<Content: View>: View {
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        GeometryReader { area in
+            ScrollView {
+                content.frame(maxWidth: .infinity, minHeight: area.size.height)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+            .scrollIndicators(.hidden)
+        }
     }
 }

@@ -5,13 +5,18 @@ import SwiftUI
 struct GameView: UIViewRepresentable {
     let session: GameSession
     let settings: AppSettings
+    let meter: PerformanceMeter
     let isActive: Bool
+    /// Menyu və nəticə açıqkən VoiceOver arxadakı küçəyə düşmür.
+    let isReachable: Bool
 
-    func makeUIView(context: Context) -> StreetARView { StreetARView(game: session) }
+    func makeUIView(context: Context) -> StreetARView { StreetARView(game: session, meter: meter) }
 
     func updateUIView(_ view: StreetARView, context: Context) {
         session.isFirstPerson = settings.isFirstPerson
-        view.apply(visualStep: settings.visualStep)
+        view.apply(visualStep: settings.visualStep, choice: settings.quality)
+        view.isAccessibilityElement = isReachable
+        view.accessibilityElementsHidden = !isReachable
         view.setFeedback(sound: settings.isSoundOn, haptics: settings.isHapticsOn, isActive: isActive)
     }
 }
@@ -35,6 +40,12 @@ final class StreetARView: ARView {
     private var roofTouch: (car: Int, start: CGPoint)?
     private var pose: ViewPose?
     private var appliedStep: Int?
+    private var appliedQuality: GraphicsQuality?
+    private var visualStep = 0
+    private var choice = QualityChoice.automatic
+    private var governor = QualityGovernor(base: .suited(toAppleFamily: StreetARView.appleFamily))
+    private let meter: PerformanceMeter
+    private var lastTick: CFTimeInterval?
     #if DEBUG
     private let demo = DemoScript()
     #endif
@@ -45,8 +56,9 @@ final class StreetARView: ARView {
     /// Əvvəlki kadrda kürəyin yükü, 0 qalxıbsa.
     private var carried: Float = 0
 
-    init(game: GameSession) {
+    init(game: GameSession, meter: PerformanceMeter) {
         self.game = game
+        self.meter = meter
         let layout = game.layout
         street = StreetScene(layout: layout, street: game.plan.street)
         rig = CameraRig(aspect: 0.46, bounds: layout.bounds)
@@ -56,6 +68,9 @@ final class StreetARView: ARView {
         scene.addAnchor(street.root)
         street.root.addChild(actors.root)
         accessibilityIdentifier = "street"
+        // VoiceOver açıq olanda da barmaq birbaşa oyuna çatır.
+        accessibilityLabel = "Küçə"
+        accessibilityTraits = .allowsDirectInteraction
         if let snowMap { street.showSnow(snowMap, grid: game.world.grid) }
         Task { [street] in await street.loadSky() }
         updates = scene.subscribe(to: SceneEvents.Update.self) { [weak self] event in
@@ -72,14 +87,56 @@ final class StreetARView: ARView {
         rig = CameraRig(aspect: Float(bounds.width / bounds.height), bounds: street.layout.bounds)
     }
 
-    func apply(visualStep: Int) {
-        // SwiftUI bunu tez-tez çağırır, materiallar isə yalnız addım dəyişəndə qurulur.
-        guard visualStep != appliedStep else { return }
+    /// Qrafika prosessorunun nəsli. Simulyator Mac-ın prosessorunu göstərir, ona görə sayılmır.
+    private static var appleFamily: Int? {
+        #if targetEnvironment(simulator)
+        return nil
+        #else
+        guard let device = MTLCreateSystemDefaultDevice() else { return nil }
+        return (5...12).last { n in MTLGPUFamily(rawValue: 1000 + n).map(device.supportsFamily) ?? false }
+        #endif
+    }
+
+    func apply(visualStep: Int, choice: QualityChoice) {
+        self.visualStep = visualStep
+        self.choice = choice
+        refresh()
+    }
+
+    private var quality: GraphicsQuality { choice.fixed ?? governor.quality }
+
+    /// Tez-tez çağırılır, materiallar isə yalnız addım və ya səviyyə dəyişəndə qurulur.
+    private func refresh() {
+        let quality = quality, isStill = UIAccessibility.isReduceMotionEnabled
+        post?.apply(visualStep: visualStep, quality: quality, isStill: isStill)
+        fitPixels(quality)
+        guard visualStep != appliedStep || quality != appliedQuality else { return }
         appliedStep = visualStep
-        street.apply(visualStep: visualStep)
+        appliedQuality = quality
+        street.apply(visualStep: visualStep, quality: quality)
         actors.visualStep = visualStep
-        post?.apply(visualStep: visualStep)
         environment.lighting.intensityExponent = visualStep >= 6 ? MoonShadow.ambientExponent : 0
+    }
+
+    private func fitPixels(_ quality: GraphicsQuality) {
+        guard let screen = window?.screen else { return }
+        let scale = screen.nativeScale * quality.renderScale
+        if abs(contentScaleFactor - scale) > 0.01 { contentScaleFactor = scale }
+    }
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        refresh()
+    }
+
+    /// Avtomatik rejimdə səviyyə oyunun gedişinə və telefonun istiliyinə baxır.
+    private func watchSpeed() {
+        let now = CACurrentMediaTime(), isPlaying = game.phase == .playing && !game.isPaused
+        meter.tick(isPlaying: isPlaying, quality: quality)
+        if isPlaying, Self.appleFamily != nil, let lastTick { governor.frame(Float(now - lastTick)) } else { governor.rest() }
+        lastTick = now
+        governor.heat(ProcessInfo.processInfo.thermalState)
+        if quality != appliedQuality { refresh() }
     }
 
     func setFeedback(sound isSoundOn: Bool, haptics isHapticsOn: Bool, isActive: Bool) {
@@ -112,6 +169,7 @@ final class StreetARView: ARView {
 
     private func tick(_ frameTime: Float) {
         connectPost()
+        watchSpeed()
         #if DEBUG
         let dt = demo?.step(game) ?? frameTime
         #else
@@ -170,7 +228,8 @@ final class StreetARView: ARView {
         let overhead = ViewPose(eye: rig.eye, forward: normalize(rig.target - rig.eye), fovDegrees: CameraRig.fovDegrees)
         let blendGoal: Float = showsEyes ? 1 : 0
         if pose == nil { eyeBlend = blendGoal }
-        let move = dt / 0.9
+        // "Hərəkəti azalt": kamera uçmur, dərhal yerini dəyişir.
+        let move = UIAccessibility.isReduceMotionEnabled ? 1 : dt / 0.9
         eyeBlend += min(max(blendGoal - eyeBlend, -move), move)
         let t = eyeBlend * eyeBlend * (3 - 2 * eyeBlend)
         let now = ViewPose.mix(overhead, eyes, t)

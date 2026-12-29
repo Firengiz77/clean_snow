@@ -22,14 +22,14 @@ final class GameUITests: XCTestCase {
         XCTAssertTrue(start.waitForExistence(timeout: 20))
         capture("0-menu")
         start.tap()
-        XCTAssertEqual(app.staticTexts["percent"].label, "0%")
+        XCTAssertEqual(app.staticTexts["percent"].label, "Təmizlənib: 0%")
 
         // Maşının qarı, sonra kürək.
         drag(app, CGVector(dx: 0.70, dy: 0.62), CGVector(dx: 0.45, dy: 0.62))
         capture("1-roof")
         drag(app, CGVector(dx: 0.45, dy: 0.78), CGVector(dx: 0.45, dy: 0.40))
         drag(app, CGVector(dx: 0.35, dy: 0.52), CGVector(dx: 0.95, dy: 0.52))
-        XCTAssertNotEqual(app.staticTexts["percent"].label, "0%")
+        XCTAssertNotEqual(app.staticTexts["percent"].label, "Təmizlənib: 0%")
         capture("2-play")
 
         // Arxa planda oyun dayanır.
@@ -50,7 +50,7 @@ final class GameUITests: XCTestCase {
         XCTAssertTrue(again.exists)
         capture("4-result")
         again.tap()
-        XCTAssertEqual(app.staticTexts["percent"].label, "0%")
+        XCTAssertEqual(app.staticTexts["percent"].label, "Təmizlənib: 0%")
     }
 
     func testFirstPersonWalk() {
@@ -66,7 +66,7 @@ final class GameUITests: XCTestCase {
                 .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: to), withVelocity: 900, thenHoldForDuration: seconds)
         }
         hold(CGVector(dx: 0.45, dy: 0.5), 2)
-        XCTAssertNotEqual(app.staticTexts["percent"].label, "0%")
+        XCTAssertNotEqual(app.staticTexts["percent"].label, "Təmizlənib: 0%")
         capture("6-pushed")
         hold(CGVector(dx: 0.45, dy: 0.9), 1)
         capture("7-back")
@@ -109,6 +109,26 @@ final class GameUITests: XCTestCase {
         XCTAssertTrue(quit.waitForExistence(timeout: 5))
         quit.tap()
         XCTAssertTrue(app.buttons["Gecəyə başla"].waitForExistence(timeout: 5))
+    }
+
+    /// VoiceOver: menyudakı hər düymənin adı və rolu var. Qrafika seçimi ayarlardadır.
+    func testMenusAreAccessible() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["-VISUAL_STEP", "12", "-progress", "full"]
+        app.launch()
+        XCTAssertTrue(app.buttons["Gecəyə başla"].waitForExistence(timeout: 20))
+        let kinds: XCUIAccessibilityAuditType = [.sufficientElementDescription, .trait, .hitRegion]
+        try app.performAccessibilityAudit(for: kinds)
+        for name in ["Alətlər", "Tapılanlar", "Hekayə", "Ayarlar"] {
+            app.buttons[name].tap()
+            XCTAssertTrue(app.buttons["Bağla"].waitForExistence(timeout: 5))
+            sleep(1)
+            try app.performAccessibilityAudit(for: [.sufficientElementDescription, .trait])
+            capture("13-\(name)")
+            if name == "Ayarlar" { XCTAssertTrue(app.staticTexts["Qrafika"].exists) }
+            app.buttons["Bağla"].tap()
+            sleep(1)
+        }
     }
 
     private func decideAll(_ app: XCUIApplication) -> Bool {

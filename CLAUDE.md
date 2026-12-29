@@ -28,6 +28,7 @@ blender -b -P tools/blender/step3.py -- <şəkil qovluğu>   # ağac, kol, hasar
 blender -b -P tools/blender/step4.py                      # Resources/Textures: normal map və ləkə teksturaları
 blender -b -P tools/blender/gear.py -- <şəkil qovluğu>    # mağazadakı alətlər, qarüfürənin borusu və əlləri, itmiş əşyalar
 blender -b -P tools/blender/step8.py                      # Resources/Textures/sky_*: gecə və səhər HDRI-si (hesablanır, yüklənmir)
+blender -b -P tools/blender/icon.py                       # Resources/Assets.xcassets: ikon və açılış ekranı
 ```
 
 `step2.py`, `step3.py` və `gear.py` hər modelin AO-sunu da bişirir (`Resources/Textures/ao_<model>.png`, ikinci UV), ona görə bir neçə dəqiqə çəkir.
@@ -51,6 +52,14 @@ Göyün keçidini dondurmaq üçün `-dawn 0.5`, istənilən yerdən baxmaq üç
 - Gecəni və ya hədləri dəyişəndə `CampaignTests` adi kürəklə hər gecənin keçildiyini botla yoxlayır.
 
 Tələlər: `.lit` `CustomMaterial`-da `clearcoat` yuvasının teksturası ağ oxunur, `custom` və ya `specular` yuvasını işlət. Göyün işığını yalnız `ImageBasedLightReceiverComponent` alan modellər görür, yeni əşya `NightSky.light`-dan keçməlidir. `renderCallbacks` aktiv kamera yaranmamış yazılsa, RealityKit çökür (`GameView.connectPost`).
+
+## Səs, qrafika səviyyəsi, buraxılış
+
+- Qarın səsi davamlı küy olmamalıdır (şırıltı kimi eşidilir). `SnowSynth` onu dalğa ilə (`press`) gələn qısa dənələrdən (`crush`) qurur, stereodur. `SoundTests` 3 kHz-dən yuxarı payı yoxlayır.
+- `GraphicsQuality` yüngülləşdirməni, `QualityGovernor` avtomatik enməni idarə edir. Yeni ağır effekt aşağı səviyyədə yüngülləşməlidir. Sınamaq üçün `-quality low|medium|high|automatic`.
+- Ölçü: Sazlama → "Ölçü ekranda" və ya `-meter YES` (Release-də də işləyir). `-clean YES` mağaza şəkli üçün sazlama düyməsini gizlədir.
+- "Hərəkəti azalt" açıqdırsa kamera uçmur, gren donur, çovğun sakitləşir. Yeni hərəkət də buna baxmalıdır.
+- Mağaza mətnləri, şəkillər və buraxılış addımları `store/`-dadır. Yeni məlumat toplanarsa və ya şəbəkə işlənərsə, `PrivacyInfo.xcprivacy` və `store/privacy.md` dəyişməlidir.
 
 ## Qovluqlar
 

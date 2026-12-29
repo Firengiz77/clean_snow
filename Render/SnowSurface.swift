@@ -63,8 +63,8 @@ final class SnowSurface {
         update(from: grid, rect: CellRect(minX: 0, maxX: w - 1, minY: 0, maxY: h - 1))
     }
 
-    func apply(visualStep: Int) {
-        entity.model?.materials = [detailed?.street(visualStep: visualStep) ?? plain]
+    func apply(visualStep: Int, quality: GraphicsQuality) {
+        entity.model?.materials = [detailed?.street(visualStep: visualStep, quality: quality) ?? plain]
     }
 
     func update(from grid: SnowGrid, rect: CellRect) {

@@ -1,5 +1,6 @@
 import Metal
 import RealityKit
+import UIKit
 
 /// VISUAL_STEP 10: bütün hissəciklər bir şəbəkədə, bir çəkilişdə. Hər hissəcik kameraya baxan dördbucaqdır.
 @MainActor
@@ -17,6 +18,9 @@ final class ParticleCloud {
     private let fall = SnowFall()
     private var time: Float = 0
     private var nightID = -1
+    private var share: Float = 1
+    /// "Hərəkəti azalt": çovğunun ekranı süpürən pərdələri və uzanan izləri olmur, qar sakit yağır.
+    private var isCalm: Bool { UIAccessibility.isReduceMotionEnabled }
     private static let capacity = SnowSpray.capacity + SnowFall.stormCount + gusts
 
     /// Çovğunda yerə yaxın sürünən qar pərdələri.
@@ -55,6 +59,11 @@ final class ParticleCloud {
         entity.components.set(DynamicLightShadowComponent(castsShadow: false))
     }
 
+    func apply(_ quality: GraphicsQuality) {
+        share = quality.particleShare
+        spray.density = share
+    }
+
     func update(from game: GameSession, pose: ViewPose, mouth: SIMD3<Float>, dt: Float) {
         guard entity.isEnabled else { return }
         if nightID != game.nightID { nightID = game.nightID; spray.clear() }
@@ -67,7 +76,7 @@ final class ParticleCloud {
             for roof in game.roofs { spray.slide(roof, dt: dt) }
             for i in game.landedRoofs { spray.land(game.roofs[i], rules: game.rules) }
         }
-        write(pose, shovel: game.world.shovel, dawn: game.dawn, wind: game.phase == .menu ? 0 : game.plan.wind)
+        write(pose, shovel: game.world.shovel, dawn: game.dawn, wind: game.phase == .menu ? 0 : isCalm ? min(game.plan.wind, 0.3) : game.plan.wind)
     }
 
     private func write(_ pose: ViewPose, shovel: Shovel, dawn: Float, wind: Float) {
@@ -103,12 +112,12 @@ final class ParticleCloud {
             let blow = SnowFall.drift(wind), flight = SIMD3(blow.x, -0.8 * (1 + 1.2 * wind), blow.y)
             let slant = wind > 0 ? atan2(dot(flight, up), dot(flight, right)) : 0, blur = wind > 0.5 ? wind : 0
             if wind > 0.5 {
-                for i in 0..<Self.gusts {
+                for i in 0..<Int(Float(Self.gusts) * share) {
                     let f = fall.flake(i, time: time, center: center, size: [box.x, 1.6, box.z], wind: wind)
                     put([f.position.x, f.position.y * 0.6 + 0.15, f.position.z], 0.6 + f.radius * 90, f.alpha * 0.42 * wind, shape: 0, seed: Float(i) / Float(Self.gusts), turn: Float(i), tint: .one)
                 }
             }
-            for i in 0..<SnowFall.visible(wind: wind) {
+            for i in 0..<Int(Float(SnowFall.visible(wind: wind)) * share) {
                 let f = fall.flake(i, time: time, center: center, size: box, wind: wind)
                 put(f.position, f.radius * (1 + 0.7 * wind), f.alpha * 0.8, shape: 1, seed: 0, turn: slant, tint: SIMD3(repeating: 1 + 0.5 * wind), streak: 1 + 3.5 * blur)
             }

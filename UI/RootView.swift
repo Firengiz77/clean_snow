@@ -4,16 +4,19 @@ struct RootView: View {
     @State private var settings = AppSettings()
     @State private var session = GameSession(rules: .launch)
     @State private var campaign = Campaign.launch()
+    @State private var meter = PerformanceMeter()
     @State private var showsDebug = false
     @State private var showsSettings = false
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         ZStack {
-            GameView(session: session, settings: settings, isActive: scenePhase == .active).ignoresSafeArea()
+            GameView(session: session, settings: settings, meter: meter, isActive: scenePhase == .active, isReachable: isStreetActive)
+                .ignoresSafeArea()
             switch session.phase {
             case .menu: MenuView(campaign: campaign, start: { campaign.start(session) }, openSettings: { showsSettings = true })
-            case .playing, .morning: HUDView(session: session, openSettings: openSettings, openDebug: openDebug)
+            case .playing, .morning: HUDView(session: session, meter: meter, openSettings: openSettings, openDebug: openDebug)
+                    .accessibilityHidden(session.isPaused)
             case .result: if let result = session.result { results(result) }
             }
             if session.isPaused, !showsSettings, !showsDebug {
@@ -22,6 +25,7 @@ struct RootView: View {
         }
         .preferredColorScheme(.dark)
         .tint(.cyan)
+        .statusBarHidden()
         .onChange(of: scenePhase) { _, phase in
             if phase != .active { session.pause() }
         }
@@ -32,8 +36,10 @@ struct RootView: View {
             if old != nil, step == nil, session.phase == .playing || session.phase == .morning { campaign.learnedBasics() }
         }
         .sheet(isPresented: $showsSettings) { SettingsView(settings: settings) }
-        .sheet(isPresented: $showsDebug) { DebugMenuView(settings: settings) }
+        .sheet(isPresented: $showsDebug) { DebugMenuView(settings: settings, meter: meter) }
     }
+
+    private var isStreetActive: Bool { (session.phase == .playing || session.phase == .morning) && !session.isPaused }
 
     private func results(_ result: NightResult) -> some View {
         let next = campaign.next.map { night in

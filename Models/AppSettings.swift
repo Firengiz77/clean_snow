@@ -12,6 +12,8 @@ final class AppSettings {
     var isSoundOn: Bool { didSet { defaults.set(isSoundOn, forKey: "sound") } }
     var isHapticsOn: Bool { didSet { defaults.set(isHapticsOn, forKey: "haptics") } }
 
+    var quality: QualityChoice { didSet { defaults.set(quality.rawValue, forKey: "quality") } }
+
     @ObservationIgnored private let defaults: UserDefaults
 
     init(defaults: UserDefaults = .standard) {
@@ -19,6 +21,7 @@ final class AppSettings {
         isSoundOn = defaults.object(forKey: "sound") as? Bool ?? true
         isHapticsOn = defaults.object(forKey: "haptics") as? Bool ?? true
         isFirstPerson = defaults.object(forKey: "firstPerson") == nil || defaults.bool(forKey: "firstPerson")
+        quality = defaults.string(forKey: "quality").flatMap(QualityChoice.init(rawValue:)) ?? .automatic
         // Hazır olan son vizual addım.
         let stored = defaults.object(forKey: "VISUAL_STEP") == nil ? 12 : defaults.integer(forKey: "VISUAL_STEP")
         visualStep = min(max(stored, Self.visualStepRange.lowerBound), Self.visualStepRange.upperBound)

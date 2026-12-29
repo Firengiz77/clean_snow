@@ -32,6 +32,8 @@ struct SnowSpray {
     static let quietSpeed: Float = 0.4
 
     private(set) var particles: [Particle] = []
+    /// Zəif telefonda hissəciklərin payı, 0...1.
+    var density: Float = 1
     private var random = SeededRandom(seed: 7)
     private var dustDue: Float = 0
     private var chipDue: Float = 0
@@ -196,6 +198,7 @@ struct SnowSpray {
     private mutating func value(_ a: Float, _ b: Float) -> Float { .random(in: a...b, using: &random) }
 
     private mutating func add(_ p: Particle) {
+        if density < 1, value(0, 1) > density { return }
         if particles.count < Self.capacity { particles.append(p) }
     }
 }

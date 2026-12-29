@@ -32,13 +32,13 @@ final class GroundMaterial {
     }
 
     /// Normal map-dən əvvəlki addımlarda nil.
-    func street(visualStep: Int) -> CustomMaterial? { Self.tune(streetBase, visualStep) }
-    func yard(visualStep: Int) -> CustomMaterial? { Self.tune(yardBase, visualStep) }
+    func street(visualStep: Int, quality: GraphicsQuality) -> CustomMaterial? { Self.tune(streetBase, visualStep, quality) }
+    func yard(visualStep: Int) -> CustomMaterial? { Self.tune(yardBase, visualStep, .high) }
 
-    private static func tune(_ base: CustomMaterial, _ step: Int) -> CustomMaterial? {
+    private static func tune(_ base: CustomMaterial, _ step: Int, _ quality: GraphicsQuality) -> CustomMaterial? {
         guard step >= 4 else { return nil }
         var material = base
-        material.custom.value = [Float(step), 0, 0, 0]
+        material.custom.value = [Float(step), quality == .low ? 1 : 0, 0, 0]
         return material
     }
 }

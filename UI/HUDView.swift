@@ -2,20 +2,25 @@ import SwiftUI
 
 struct HUDView: View {
     let session: GameSession
+    let meter: PerformanceMeter
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let openSettings: () -> Void
     let openDebug: () -> Void
 
     var body: some View {
         VStack {
             HStack(spacing: 14) {
-                Text(session.clockText).accessibilityIdentifier("clock")
+                Text(session.clockText).accessibilityLabel("Saat \(session.clockText)").accessibilityIdentifier("clock")
                 Spacer()
-                Text("\(session.percent)%").accessibilityIdentifier("percent")
+                Text("\(session.percent)%").accessibilityLabel("Təmizlənib: \(session.percent)%").accessibilityIdentifier("percent")
                 Button(action: openSettings) { Image(systemName: "pause.fill").frame(width: 40, height: 40) }
                     .accessibilityLabel("Fasilə və ayarlar")
                 #if DEBUG
-                Button(action: openDebug) { Image(systemName: "ladybug").frame(width: 40, height: 40) }
-                    .accessibilityLabel("Sazlama")
+                // `-clean YES`: mağaza şəkillərində sazlama düyməsi görünmür.
+                if !UserDefaults.standard.bool(forKey: "clean") {
+                    Button(action: openDebug) { Image(systemName: "ladybug").frame(width: 40, height: 40) }
+                        .accessibilityLabel("Sazlama")
+                }
                 #endif
             }
             .font(.title2.bold().monospacedDigit())
@@ -23,6 +28,9 @@ struct HUDView: View {
             .padding(.vertical, 4)
             .background(.black.opacity(0.55), in: .capsule)
             .padding(.horizontal, 12)
+            // Uzun yazı saatla düymələrin üst-üstə düşməsinə səbəb olmasın.
+            .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+            if meter.isOn { MeterView(log: meter.log, quality: meter.quality) }
             Spacer()
             if session.isFirstPerson, session.phase == .playing {
                 Button { session.isShovelRaised.toggle() } label: {
@@ -48,7 +56,13 @@ struct HUDView: View {
                 TutorialView(step: step, isFirstPerson: session.isFirstPerson)
             }
         }
-        .animation(.easeInOut(duration: 0.3), value: session.tutorial?.step)
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.3), value: session.tutorial?.step)
+        .onChange(of: session.pendingItem?.kind) { _, kind in
+            if let kind { AccessibilityNotification.Announcement("Tapıldı: \(kind.name)").post() }
+        }
+        .onChange(of: session.tutorial?.step, initial: true) { _, step in
+            if let step { AccessibilityNotification.Announcement(Tutorial.text(step, isFirstPerson: session.isFirstPerson)).post() }
+        }
     }
 
     private func hint(_ text: String) -> some View {
@@ -62,13 +76,29 @@ struct HUDView: View {
     }
 }
 
+/// Ölçü rejimində rəqəmlər.
+private struct MeterView: View {
+    let log: PerformanceLog
+    let quality: GraphicsQuality
+
+    var body: some View {
+        Text("\(Int(log.recentFPS.rounded())) FPS · 1%: \(Int(log.lowFPS)) · \(Int(log.memory)) MB · \(PerformanceLog.heatName(log.heat)) · Q\(quality.rawValue)")
+            .font(.caption.monospacedDigit())
+            .padding(.horizontal, 10)
+            .padding(.vertical, 4)
+            .background(.black.opacity(0.6), in: .capsule)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+}
+
 private struct ItemCard: View {
     let item: LostItem
     let decide: (_ sell: Bool) -> Void
 
     var body: some View {
         VStack(spacing: 10) {
-            Label("Tapıldı: \(item.kind.name)", systemImage: item.kind.symbol).font(.headline)
+            Label("Tapıldı: \(item.kind.name)", systemImage: item.kind.symbol).font(.headline).accessibilityAddTraits(.isHeader)
             HStack {
                 Button { decide(false) } label: { Text("Qaytar (+\(item.kind.respect) hörmət)").frame(maxWidth: .infinity) }
                     .buttonStyle(.borderedProminent)

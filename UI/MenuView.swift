@@ -12,25 +12,29 @@ struct MenuView: View {
     private var gate: Progress.Gate { campaign.progress.gate(plan) }
 
     var body: some View {
-        VStack(spacing: 14) {
-            BalanceView(progress: campaign.progress)
-            Spacer(minLength: 0)
-            Text("Səhərə qədər").font(.largeTitle.bold())
-            nights
-            card
-            Button(action: start) { Text("Gecəyə başla").frame(maxWidth: .infinity) }
-                .buttonStyle(.borderedProminent)
-                .disabled(gate != .open)
-            Spacer(minLength: 0)
-            HStack(spacing: 10) {
-                tile("Alətlər", campaign.progress.tool.symbol) { sheet = .tools }
-                tile("Tapılanlar", "shippingbox.fill") { sheet = .collection }
-                tile("Hekayə", "book.fill") { sheet = .story }
-                tile("Ayarlar", "gearshape.fill", action: openSettings)
+        FittingScroll {
+            VStack(spacing: 14) {
+                BalanceView(progress: campaign.progress)
+                Spacer(minLength: 0)
+                Text("Səhərə qədər").font(.largeTitle.bold()).accessibilityAddTraits(.isHeader)
+                nights
+                card
+                Button(action: start) { Text("Gecəyə başla").frame(maxWidth: .infinity) }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(gate != .open)
+                Spacer(minLength: 0)
+                HStack(spacing: 10) {
+                    tile("Alətlər", campaign.progress.tool.symbol) { sheet = .tools }
+                    tile("Tapılanlar", "shippingbox.fill") { sheet = .collection }
+                    tile("Hekayə", "book.fill") { sheet = .story }
+                    tile("Ayarlar", "gearshape.fill", action: openSettings)
+                }
+                // Dörd düymə bir sıradadır: bundan iri yazı sığmır, adları VoiceOver oxuyur.
+                .dynamicTypeSize(...DynamicTypeSize.xxLarge)
             }
+            .controlSize(.large)
+            .padding(20)
         }
-        .controlSize(.large)
-        .padding(20)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(.black.opacity(0.55))
         .sheet(item: $sheet) { sheet in
@@ -103,6 +107,8 @@ struct BalanceView: View {
             Label("\(progress.respect)", systemImage: "heart.fill").accessibilityLabel("Hörmət: \(progress.respect)").accessibilityIdentifier("respect")
         }
         .font(.headline.monospacedDigit())
+        .lineLimit(1)
+        .minimumScaleFactor(0.6)
         .padding(.horizontal, 16)
         .padding(.vertical, 8)
         .background(.black.opacity(0.45), in: .capsule)
@@ -130,6 +136,7 @@ private struct NightChip: View {
             .background(isSelected ? AnyShapeStyle(.tint.opacity(0.45)) : AnyShapeStyle(.ultraThinMaterial), in: .rect(cornerRadius: 12))
         }
         .buttonStyle(.plain)
+        .dynamicTypeSize(...DynamicTypeSize.xLarge)
         .id(plan.number)
         .accessibilityLabel("Gecə \(plan.number), \(plan.title), \(isOpen ? "\(stars) ulduz" : "bağlıdır")")
         .accessibilityAddTraits(isSelected ? .isSelected : [])
@@ -142,12 +149,14 @@ struct PauseView: View {
 
     var body: some View {
         VStack(spacing: 20) {
-            Text("Fasilə").font(.title.bold())
+            Text("Fasilə").font(.title.bold()).accessibilityAddTraits(.isHeader)
             Button("Davam et", action: resume).buttonStyle(.borderedProminent)
             Button("Gecəni burax və menyuya qayıt", action: quit)
         }
         .controlSize(.large)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(.black.opacity(0.6))
+        .accessibilityElement(children: .contain)
+        .accessibilityAddTraits(.isModal)
     }
 }

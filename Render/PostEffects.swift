@@ -20,6 +20,9 @@ final class PostEffects: @unchecked Sendable {
     private let lock = NSLock()
     private var items: [SIMD4<Float>] = []
     private var isGraded = false
+    private var hasBloom = true
+    /// "Hərəkəti azalt": gren tərpənmir.
+    private var isStill = false
     private let library: MTLLibrary
     private let pick, down, up: MTLComputePipelineState
     private var output: (format: MTLPixelFormat, state: MTLRenderPipelineState)?
@@ -54,25 +57,44 @@ final class PostEffects: @unchecked Sendable {
 
     func show(items: [SIMD4<Float>]) { lock.withLock { self.items = items } }
 
-    func apply(visualStep: Int) { lock.withLock { isGraded = visualStep >= 12 } }
+    func apply(visualStep: Int, quality: GraphicsQuality = .high, isStill: Bool = false) {
+        lock.withLock { (isGraded, hasBloom, self.isStill) = (visualStep >= 12, quality.hasBloom, isStill) }
+    }
 
     func render(_ context: ARView.PostProcessContext) {
         let source = context.sourceColorTexture, target = context.targetColorTexture, commands = context.commandBuffer
-        guard let output = output(for: target.pixelFormat, context.device), prepare(source, context.device) else { return copy(source, target, commands) }
+        guard let output = output(for: target.pixelFormat, context.device) else { return copy(source, target, commands) }
         var settings = Settings()
-        let (marks, isGraded) = lock.withLock { (items, isGraded) }
+        let (marks, isGraded, hasBloom, isStill) = lock.withLock { (items, isGraded, hasBloom, isStill) }
         withUnsafeMutableBytes(of: &settings.items) { raw in
             let slots = raw.bindMemory(to: SIMD4<Float>.self)
             for (i, mark) in marks.prefix(5).enumerated() { slots[i] = mark }
         }
         settings.depthScale = [context.projection.columns.2.z, context.projection.columns.3.z]
         settings.aspect = Float(source.width) / Float(source.height)
-        settings.bloom = Self.bloomStrength
+        settings.bloom = hasBloom ? Self.bloomStrength : 0
         settings.grade = isGraded ? 1 : 0
         // Gren saniyədə 24 dəfə dəyişir, film kimi.
-        settings.seed = Float((context.time * 24).rounded(.down).truncatingRemainder(dividingBy: 97)) * 0.137
+        settings.seed = isStill ? 0.137 : Float((context.time * 24).rounded(.down).truncatingRemainder(dividingBy: 97)) * 0.137
 
-        guard let compute = commands.makeComputeCommandEncoder() else { return copy(source, target, commands) }
+        if hasBloom, !bloom(context, &settings) { return copy(source, target, commands) }
+
+        let pass = MTLRenderPassDescriptor()
+        pass.colorAttachments[0].texture = target
+        pass.colorAttachments[0].loadAction = .dontCare
+        pass.colorAttachments[0].storeAction = .store
+        guard let draw = commands.makeRenderCommandEncoder(descriptor: pass) else { return }
+        draw.setRenderPipelineState(output)
+        // Bloom sönülü olanda gücü sıfırdır, yerinə kadrın özü qoşulur.
+        draw.setFragmentTextures([source, hasBloom ? levels[6] : source], range: 0..<2)
+        draw.setFragmentBytes(&settings, length: MemoryLayout<Settings>.stride, index: 0)
+        draw.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+        draw.endEncoding()
+    }
+
+    private func bloom(_ context: ARView.PostProcessContext, _ settings: inout Settings) -> Bool {
+        let source = context.sourceColorTexture
+        guard prepare(source, context.device), let compute = context.commandBuffer.makeComputeCommandEncoder() else { return false }
         func run(_ state: MTLComputePipelineState, _ textures: [MTLTexture]) {
             guard let out = textures.last else { return }
             compute.setComputePipelineState(state)
@@ -89,17 +111,7 @@ final class PostEffects: @unchecked Sendable {
         run(up, [levels[4], levels[1], levels[5]])
         run(up, [levels[5], levels[0], levels[6]])
         compute.endEncoding()
-
-        let pass = MTLRenderPassDescriptor()
-        pass.colorAttachments[0].texture = target
-        pass.colorAttachments[0].loadAction = .dontCare
-        pass.colorAttachments[0].storeAction = .store
-        guard let draw = commands.makeRenderCommandEncoder(descriptor: pass) else { return }
-        draw.setRenderPipelineState(output)
-        draw.setFragmentTextures([source, levels[6]], range: 0..<2)
-        draw.setFragmentBytes(&settings, length: MemoryLayout<Settings>.stride, index: 0)
-        draw.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
-        draw.endEncoding()
+        return true
     }
 
     private func copy(_ source: MTLTexture, _ target: MTLTexture, _ commands: MTLCommandBuffer) {

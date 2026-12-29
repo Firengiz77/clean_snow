@@ -32,6 +32,7 @@ final class StreetScene {
     private(set) var layout: StreetLayout
     private(set) var street: Street
     private var visualStep = 0
+    private var quality = GraphicsQuality.high
 
     init(layout: StreetLayout, street: Street = .old) {
         self.layout = layout
@@ -69,7 +70,7 @@ final class StreetScene {
         (flatSnow, surface, ground, yards) = (nil, nil, nil, [])
         buildTown()
         showSnow(map, grid: grid)
-        apply(visualStep: visualStep)
+        apply(visualStep: visualStep, quality: quality)
     }
 
     /// Mağazadan seçilən alət ələ götürülür.
@@ -142,8 +143,12 @@ final class StreetScene {
 
     /// Vizual addımlar (step 4) buradan açılıb-bağlanır.
     /// 0 düz rəngli qar, 1 həqiqi hündürlük, 2 modellər, 3 küçənin əşyaları, 4 normal map, 5 PBR, 6 ay kölgəsi, 7 ambient occlusion, 8 HDRI göyü, 9 duman, 10 hissəciklər, 11 bloom, 12 rəng ayarı (PostEffects).
-    func apply(visualStep: Int) {
+    func apply(visualStep: Int, quality: GraphicsQuality = .high) {
         self.visualStep = visualStep
+        self.quality = quality
+        particles?.apply(quality)
+        // Birbaşa instancing modelləridir, hər növ bir şəbəkədir.
+        for prop in props.children { prop.components.set(DynamicLightShadowComponent(castsShadow: quality.hasPropShadows)) }
         let isRaised = visualStep >= 1 && surface != nil
         surface?.entity.isEnabled = isRaised
         flatSnow?.isEnabled = !isRaised
@@ -153,7 +158,7 @@ final class StreetScene {
         shovel.apply(isModelled: isModelled)
         props.isEnabled = visualStep >= 3
         furnitureBoxes.isEnabled = visualStep < 3
-        surface?.apply(visualStep: visualStep)
+        surface?.apply(visualStep: visualStep, quality: quality)
         particles?.entity.isEnabled = visualStep >= 10
         hasShadow = visualStep >= 6
         shadowSize = 0
