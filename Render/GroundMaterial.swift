@@ -8,7 +8,7 @@ final class GroundMaterial {
     private let streetBase: CustomMaterial
     private let yardBase: CustomMaterial
 
-    init?(map: SnowColorMap) {
+    init?(map: SnowColorMap, shade: TextureResource) {
         guard let library = MTLCreateSystemDefaultDevice()?.makeDefaultLibrary(),
               var street = try? CustomMaterial(surfaceShader: .init(named: "streetSurface", in: library), lightingModel: .lit),
               var yard = try? CustomMaterial(surfaceShader: .init(named: "yardSurface", in: library), lightingModel: .lit),
@@ -22,7 +22,9 @@ final class GroundMaterial {
         street.roughness.texture = .init(asphalt)
         street.metallic.texture = .init(scratch)
         street.ambientOcclusion.texture = .init(ice)
+        street.specular.texture = .init(shade)
         yard.normal.texture = .init(snow)
+        yard.specular.texture = .init(shade)
         yard.baseColor.tint = StreetScene.yardColor
         streetBase = street
         yardBase = yard

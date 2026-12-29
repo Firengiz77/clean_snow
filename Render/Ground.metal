@@ -45,6 +45,32 @@ static float cloud(float2 p) {
     return sum;
 }
 
+/// VISUAL_STEP 7: tərpənməyən əşyaların yerdəki kölgəsi (GroundShade.swift, xana 0,125 m).
+static float baked(texture2d<half> map, float2 p) {
+    return float(map.sample(gridded, p / (float2(map.get_width(), map.get_height()) * 0.125) + 0.5).r);
+}
+
+/// Qarın öz çuxurları: iki əks tərəf nöqtədən hündürdürsə, göy az görünür. Düz və qabarıq qar 1 qalır.
+static float hollow(texture2d<half> state, float2 uv, float thick) {
+    float shut = 0;
+    for (int ring = 0; ring < 2; ring++) {
+        float r = ring == 0 ? 0.13 : 0.38;
+        for (int i = 0; i < 4; i++) {
+            float a = (float(i) + 0.5 * float(ring)) * M_PI_F / 4;
+            float2 d = float2(cos(a), sin(a)) * r / float2(12, 24);
+            float2 side = float2(state.sample(gridded, uv + d).r, state.sample(gridded, uv - d).r);
+            side = side * side * 0.8 - thick;
+            // Çuxur tam, tək tərəfdəki divar isə zəif sayılır.
+            shut += saturate((side.x + side.y) / r * 0.9) + 0.35 * saturate(max(side.x, side.y) / r);
+        }
+    }
+    shut = saturate(shut / 6);
+    return 1 - 0.42 * shut * (2 - shut);
+}
+
+/// Kölgə mavidir, boz deyil: qar çirkli görünmür.
+static float3 shaded(float3 color, float open) { return color * mix(float3(0.42, 0.47, 0.57), float3(1), open); }
+
 /// Mailliyi verilən səthin normalı, teksturanın öz fəzasında.
 static void bend(realitykit::surface_parameters params, float2 slope) {
     float3 n = normalize(params.geometry().normal());
@@ -62,7 +88,8 @@ void streetSurface(realitykit::surface_parameters params) {
 
     float4 state = float4(maps.custom().sample(gridded, uv));
     float thick = state.r * state.r * 0.8;
-    bool isPBR = params.uniforms().custom_parameter().x >= 5;
+    float step = params.uniforms().custom_parameter().x;
+    bool isPBR = step >= 5;
     float2 trail = state.ba * 2 - 1;
     float swept = smoothstep(0.3, 0.8, length(trail));
 
@@ -129,7 +156,13 @@ void streetSurface(realitykit::surface_parameters params) {
 
     float white = max(cover, dust);
     bend(params, mix(road, snow, cover));
-    params.surface().set_base_color(half3(saturate(mix(roadColor, mix(float3(0.5, 0.58, 0.7), snowColor, cover), white))));
+    float3 color = saturate(mix(roadColor, mix(float3(0.5, 0.58, 0.7), snowColor, cover), white));
+    if (step >= 7) {
+        float open = baked(maps.specular(), p) * hollow(maps.custom(), uv, thick);
+        color = shaded(color, open);
+        params.surface().set_ambient_occlusion(half(open));
+    }
+    params.surface().set_base_color(half3(color));
     params.surface().set_roughness(half(mix(roadRough, snowRough, white)));
     params.surface().set_specular(half(mix(0.6, mix(0.3, 1.0, isIce), white)));
     params.surface().set_metallic(0);
@@ -143,8 +176,14 @@ void yardSurface(realitykit::surface_parameters params) {
     float3 fine = detail(maps.normal(), p, 0.8), coarse = detail(maps.normal(), p.yx + 3.7, 3.4);
     bend(params, fine.xy * 1.1 + coarse.yx * 1.0);
     float3 color = params.material_constants().base_color_tint();
-    bool isPBR = params.uniforms().custom_parameter().x >= 5;
+    float step = params.uniforms().custom_parameter().x;
+    bool isPBR = step >= 5;
     if (isPBR) color = float3(0.36, 0.45, 0.62) * (0.80 + 0.24 * fine.z + 0.16 * (cloud(p * 1.1) - 0.5));
+    if (step >= 7) {
+        float open = baked(maps.specular(), p);
+        color = shaded(color, open);
+        params.surface().set_ambient_occlusion(half(open));
+    }
     params.surface().set_base_color(half3(color));
     params.surface().set_roughness(isPBR ? 0.96h : 0.85h);
     params.surface().set_metallic(0);

@@ -55,7 +55,7 @@ final class GameUITests: XCTestCase {
 
     func testFirstPersonWalk() {
         let app = XCUIApplication()
-        app.launchArguments = ["-firstPerson", "YES", "-VISUAL_STEP", "6"]
+        app.launchArguments = ["-firstPerson", "YES", "-VISUAL_STEP", "7"]
         app.launch()
         XCTAssertTrue(app.buttons["Gecəyə başla"].waitForExistence(timeout: 20))
         app.buttons["Gecəyə başla"].tap()

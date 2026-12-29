@@ -204,6 +204,7 @@ if __name__ == "__main__":
     }
     for key, objects in groups.items():
         for o in objects:
+            bake_ao(o, o.name, 256, {"tree": 0.8, "icicles": 0.1}.get(key, 0.4), floor=key != "icicles")
             export(o, o.name)
         if SHOTS:
             gap = {"tree": 3.4, "bush": 1.9, "fence": 2.1, "bin": 1.1, "bench": 1.9, "icicles": 1.2}[key]

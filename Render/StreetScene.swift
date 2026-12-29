@@ -1,3 +1,4 @@
+import Metal
 import RealityKit
 import UIKit
 
@@ -51,11 +52,21 @@ final class StreetScene {
         plane.position = [layout.bounds.center.x, 0.005, layout.bounds.center.y]
         root.addChild(plane)
         flatSnow = plane
-        ground = GroundMaterial(map: map)
+        if let shade = Self.shadeTexture(layout) { ground = GroundMaterial(map: map, shade: shade) }
         if let surface = SnowSurface(grid: grid, map: map, detailed: ground) {
             root.addChild(surface.entity)
             self.surface = surface
         }
+    }
+
+    static func shadeTexture(_ layout: StreetLayout) -> TextureResource? {
+        let lamps = lampRows.map { SIMD2<Float>(layout.bounds.maxX + 0.25, $0) }
+        let shade = GroundShade(layout: layout, props: PropPlan.make(layout: layout), lamps: lamps)
+        guard let queue = MTLCreateSystemDefaultDevice()?.makeCommandQueue(),
+              let texture = GridTexture(columns: GroundShade.columns, rows: GroundShade.rows, format: .rgba8Unorm, queue: queue) else { return nil }
+        for (i, open) in shade.open.enumerated() { texture.pixels[i] = SIMD4(repeating: UInt8((open * 255).rounded())) }
+        texture.upload()
+        return texture.texture
     }
 
     func updateSnow(_ grid: SnowGrid, changed: CellRect) {
@@ -77,7 +88,7 @@ final class StreetScene {
     }
 
     /// Vizual addımlar (step 4) buradan açılıb-bağlanır.
-    /// 0 düz rəngli qar, 1 həqiqi hündürlük, 2 modellər, 3 küçənin əşyaları, 4 normal map, 5 PBR, 6 ay kölgəsi.
+    /// 0 düz rəngli qar, 1 həqiqi hündürlük, 2 modellər, 3 küçənin əşyaları, 4 normal map, 5 PBR, 6 ay kölgəsi, 7 ambient occlusion.
     func apply(visualStep: Int) {
         let isRaised = visualStep >= 1 && surface != nil
         surface?.entity.isEnabled = isRaised

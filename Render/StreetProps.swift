@@ -30,7 +30,9 @@ enum StreetProps {
         }
         contents.instances = MeshInstanceCollection(instances)
         guard let mesh = try? MeshResource.generate(from: contents) else { return nil }
-        return ModelEntity(mesh: mesh, materials: model.materials)
+        let all = ModelEntity(mesh: mesh, materials: model.materials)
+        if let shade = loaded.components[BakedShade.self] { all.components.set(shade) }
+        return all
     }
 
     private static func firstModel(in e: Entity) -> ModelEntity? {

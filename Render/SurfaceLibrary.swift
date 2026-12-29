@@ -1,3 +1,4 @@
+import Metal
 import RealityKit
 import UIKit
 
@@ -71,18 +72,20 @@ enum SurfaceLibrary {
     }
 
     /// Bütün alt modellərin materiallarını addıma uyğunlaşdırır.
-    static func dress(_ entity: Entity, visualStep: Int) {
+    static func dress(_ entity: Entity, visualStep: Int, shade: String? = nil) {
+        let shade = entity.components[BakedShade.self]?.texture ?? shade
         if var model = entity.components[ModelComponent.self] {
             let originals = entity.components[Originals.self] ?? Originals(materials: model.materials.map { ($0.name, $0) })
             entity.components.set(originals)
-            model.materials = originals.materials.map { dressed($0.material, name: $0.name, visualStep) }
+            model.materials = originals.materials.map { dressed($0.material, name: $0.name, visualStep, shade) }
             entity.components.set(model)
         }
-        for child in entity.children { dress(child, visualStep: visualStep) }
+        for child in entity.children { dress(child, visualStep: visualStep, shade: shade) }
     }
 
-    private static func dressed(_ original: any Material, name: String?, _ step: Int) -> any Material {
+    private static func dressed(_ original: any Material, name: String?, _ step: Int, _ shade: String?) -> any Material {
         guard step >= 4, let name, var material = original as? PhysicallyBasedMaterial else { return original }
+        if step >= 7, let shade { return shaded(original, name: name, step, shade) }
         let key = "\(name)-\(min(step, 5))"
         if let known = cache[key] { return known }
         if let pattern = pattern(of: name), let normal = texture(pattern + "_n", .normal) {
@@ -92,6 +95,22 @@ enum SurfaceLibrary {
         cache[key] = material
         return material
     }
+
+    /// VISUAL_STEP 7: 5-ci addımın materialı `Model.metal` şeyderinə keçir, hazır AO oradadır.
+    private static func shaded(_ original: any Material, name: String, _ step: Int, _ shade: String) -> any Material {
+        let key = "\(name)-7-\(shade)"
+        if let known = cache[key] { return known }
+        guard let plain = dressed(original, name: name, 5, nil) as? PhysicallyBasedMaterial, let library, let ao = texture(shade, .raw),
+              var material = try? CustomMaterial(from: plain, surfaceShader: .init(named: "modelSurface", in: library)) else { return original }
+        material.ambientOcclusion.texture = .init(ao)
+        let isLit = finish(of: name) == nil
+        let has = (plain.normal.texture == nil ? 0 : 1) + (plain.metallic.texture == nil ? 0 : 2) + (plain.clearcoatRoughness.texture == nil ? 0 : 4)
+        material.custom.value = [Float(step), isLit ? max(plain.emissiveIntensity, 0.01) : 0, Float(has), 0]
+        cache[key] = material
+        return material
+    }
+
+    private static let library = MTLCreateSystemDefaultDevice()?.makeDefaultLibrary()
 
     private static func apply(_ finish: Finish, name: String, to material: inout PhysicallyBasedMaterial) {
         guard let color = texture(finish.stains + "_c", .color), let rough = texture(finish.stains + "_r", .raw) else { return }

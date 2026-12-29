@@ -43,7 +43,8 @@ struct SurfaceTests {
 
     @Test func groundShaderLoads() throws {
         let map = try #require(SnowColorMap(grid: SnowWorld(layout: layout).grid, layout: layout))
-        let ground = try #require(GroundMaterial(map: map))
+        let shade = try #require(StreetScene.shadeTexture(layout))
+        let ground = try #require(GroundMaterial(map: map, shade: shade))
         #expect(ground.street(visualStep: 3) == nil && ground.street(visualStep: 4) != nil && ground.yard(visualStep: 4) != nil)
     }
 
@@ -121,5 +122,35 @@ struct SurfaceTests {
         let top = MoonShadow.area(for: ViewPose(eye: rig.eye, forward: normalize(rig.target - rig.eye), fovDegrees: 32))
         for car in layout.cars { #expect(covers(top, [car.center.x, 1, car.center.y])) }
         #expect(covers(top, [b.minX, 0, b.minZ]) && covers(top, [b.maxX, 0, b.maxZ]))
+    }
+
+    // MARK: VISUAL_STEP 7
+
+    /// Maşının altı və divar dibi tündləşir, yolun açıq yeri isə tam işıqlı qalır.
+    @Test func groundDarkensOnlyAtContacts() throws {
+        let shade = GroundShade(layout: layout, props: PropPlan.make(layout: layout), lamps: [])
+        let car = try #require(layout.cars.first), house = try #require(layout.houses.first)
+        #expect(shade[car.center] < 0.2)
+        #expect(shade[[car.minX - 0.1, car.center.y]] < 0.75 && shade[[car.minX - 0.1, car.center.y]] > shade[car.center])
+        #expect(shade[[house.maxX + 0.1, house.center.y]] < 0.65)
+        #expect(shade[[-0.4, 5]] > 0.97 && shade[[-0.4, -9]] > 0.97)
+    }
+
+    /// Hər modelin ikinci UV-si və AO teksturası var, addım geri qayıdanda adi material bərpa olunur.
+    @Test func everyModelHasBakedShade() throws {
+        for file in files {
+            let e = try #require(ModelLibrary.clone(file: file))
+            for model in models(in: e) {
+                for part in model.mesh.contents.models.flatMap({ Array($0.parts) }) {
+                    #expect(part.buffers.keys.contains { $0.name == "st1" }, "\(file)")
+                }
+            }
+            SurfaceLibrary.dress(e, visualStep: 7)
+            for material in models(in: e).flatMap(\.materials) {
+                #expect((material as? CustomMaterial)?.ambientOcclusion.texture != nil, "\(file)")
+            }
+            SurfaceLibrary.dress(e, visualStep: 6)
+            #expect(models(in: e).flatMap(\.materials).allSatisfy { $0 is PhysicallyBasedMaterial })
+        }
     }
 }

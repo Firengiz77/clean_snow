@@ -4,6 +4,7 @@ from mathutils import Vector, Matrix
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 OUT = os.path.join(ROOT, "Resources", "Models3D")
+TEXTURES = os.path.join(ROOT, "Resources", "Textures")
 
 # ad: (rəng, roughness, metallic, işıq)
 MATERIALS = {
@@ -320,6 +321,59 @@ def snow_on(target, step, depth, floor, inset=0.0, limit=0.45):
 
 def triangles(o):
     return sum(len(p.vertices) - 2 for p in o.data.polygons)
+
+
+def bake_ao(o, name, size, reach, near=(), floor=True, samples=192):
+    """VISUAL_STEP 7: girinti və təmas yerlərinin kölgəsi ikinci UV-yə (st1) bişirilir, Resources/Textures/ao_<ad>.png.
+    near: kölgə salan, amma bu modelə aid olmayan hissələr; floor: z = 0-da yer; reach: kölgənin çatdığı məsafə, metr."""
+    unwrap(o)
+    sc, me = bpy.context.scene, o.data
+    layer = me.uv_layers.new(name="st1")
+    me.uv_layers.active = layer
+    for x in sc.objects:
+        x.select_set(x == o)
+    bpy.context.view_layer.objects.active = o
+    bpy.ops.object.mode_set(mode="EDIT")
+    bpy.ops.mesh.select_all(action="SELECT")
+    bpy.ops.uv.smart_project(angle_limit=math.radians(60), island_margin=1.0 / size, area_weight=0.0, margin_method="FRACTION")
+    bpy.ops.object.mode_set(mode="OBJECT")
+
+    extra = []
+    if floor:
+        extra.append(obj([(-30, -30, 0), (30, -30, 0), (30, 30, 0), (-30, 30, 0)], [(0, 1, 2, 3)], "snow", "floor"))
+    hidden = {x: x.hide_render for x in sc.objects}
+    for x in sc.objects:
+        x.hide_render = x != o and x not in near and x not in extra
+    sc.render.engine = "CYCLES"
+    sc.cycles.device, sc.cycles.samples, sc.cycles.seed = "CPU", samples, 1
+    if sc.world is None:
+        sc.world = bpy.data.worlds.new("world")
+    sc.world.light_settings.distance = reach
+    image = bpy.data.images.new("ao_" + name, size, size, is_data=True)
+    image.generated_color = (1, 1, 1, 1)  # boş yer ağdır ki, kiçildiləndə qara sızmasın
+    nodes = []
+    for m in me.materials:
+        n = m.node_tree.nodes.new("ShaderNodeTexImage")
+        n.image = image
+        m.node_tree.nodes.active = n
+        nodes.append((m, n))
+    bpy.ops.object.bake(type="AO", margin=size // 64, use_clear=False)
+    for m, n in nodes:
+        m.node_tree.nodes.remove(n)
+    for x, was in hidden.items():
+        x.hide_render = was
+    for x in extra:
+        bpy.data.objects.remove(x)
+    me.uv_layers.active = me.uv_layers[0]
+    me.uv_layers[0].active_render = True
+    os.makedirs(TEXTURES, exist_ok=True)
+    sc.render.image_settings.file_format, sc.render.image_settings.color_mode = "PNG", "BW"
+    sc.render.image_settings.compression = 100
+    sc.view_settings.view_transform = "Raw"
+    image.save_render(os.path.join(TEXTURES, "ao_" + name + ".png"), scene=sc)
+    sc.view_settings.view_transform = "Standard"
+    sc.render.image_settings.color_mode = "RGB"
+    bpy.data.images.remove(image)
 
 
 def export(o, name):

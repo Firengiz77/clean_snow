@@ -31,6 +31,13 @@ enum ModelLibrary {
                 assertionFailure("Model oxunmadı: \(name): \(error)")
             }
         }
-        return cache[name]?.clone(recursive: true)
+        let copy = cache[name]?.clone(recursive: true)
+        copy?.components.set(BakedShade(texture: "ao_" + name))
+        return copy
     }
+}
+
+/// Modelin hazır AO teksturasının adı (VISUAL_STEP 7).
+struct BakedShade: Component {
+    let texture: String
 }

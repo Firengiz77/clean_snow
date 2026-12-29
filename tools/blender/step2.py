@@ -364,6 +364,8 @@ if __name__ == "__main__":
     reset()
     for o, cap in cars():
         name = o.name
+        bake_ao(o, name, 512, 0.7)
+        bake_ao(cap, name + "_snow", 256, 0.4, near=[o])
         export(o, name)
         export(cap, name + "_snow")
         made[name] = [o, cap]
@@ -373,17 +375,22 @@ if __name__ == "__main__":
             preview([o, cap], f"{SHOTS}/{name}_snow", [((-4.0, -4.8, 2.6), (0, 0, 0.6))])
     reset()
     for o in houses():
+        bake_ao(o, o.name, 1024, 0.9)
         export(o, o.name)
         if SHOTS:
             preview([o], f"{SHOTS}/{o.name}", [((9, -7, 2.6), (0, 0, 2.2)), ((13, 0, 1.7), (0, 0, 2.4))])
     reset()
     o = lamp()
+    bake_ao(o, "lamp", 256, 0.4)
     export(o, "lamp")
     if SHOTS:
         preview([o], f"{SHOTS}/lamp", [((3.4, -5.5, 2.2), (-0.4, 0, 2.1)), ((0.4, -1.7, 3.7), (-0.8, 0, 3.8))])
     s = shovel()
-    export(s, "shovel")
     a = join(arm(True) + arm(False), "arms", 60)
+    # Əllər sapdan qalxmır, ona görə bir-birinə kölgə salırlar.
+    bake_ao(s, "shovel", 512, 0.2, near=[a], floor=False)
+    bake_ao(a, "arms", 512, 0.12, near=[s], floor=False)
+    export(s, "shovel")
     export(a, "arms")
     if SHOTS:
         eye = g(0, 1.65, 1.75)
