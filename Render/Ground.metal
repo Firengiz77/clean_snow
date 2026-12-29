@@ -72,6 +72,21 @@ static float hollow(texture2d<half> state, float2 uv, float thick) {
 /// Kölgə mavidir, boz deyil: qar çirkli görünmür.
 static float3 shaded(float3 color, float open) { return color * mix(float3(0.42, 0.47, 0.57), float3(1), open); }
 
+/// VISUAL_STEP 11: buzun içindəki kiçik kristallar. Hər biri yalnız öz bucağından baxanda parlayır, ona görə yeriyəndə sayrışır.
+static float glint(float2 p, float3 toEye) {
+    float2 q = p / 0.045, c = floor(q);
+    float2 at = float2(hash(c + 3.1), hash(c + 7.7)) * 0.6 + 0.2;
+    float2 lean = float2(hash(c + 17.3), hash(c + 41.9)) * 2 - 1;
+    float facing = 0.5 + 0.5 * cos(dot(toEye.xz, lean) * 26 + hash(c) * 6.283);
+    // Çoxu toz kimi xırda, tək-təki iridir; iriləri dörd şüalıdır.
+    float big = hash(c + 63.7);
+    float2 d = abs(q - c - at);
+    float size = 0.04 + 0.12 * big * big * big;
+    float core = smoothstep(size, size * 0.3, length(d));
+    float ray = big > 0.75 ? exp(-min(d.x, d.y) / 0.03) * exp(-max(d.x, d.y) / 0.16) : 0;
+    return step(0.35, hash(c + 29.5)) * max(core, ray) * smoothstep(0.88, 1.0, facing);
+}
+
 /// Mailliyi verilən səthin normalı, teksturanın öz fəzasında.
 static void bend(realitykit::surface_parameters params, float2 slope) {
     float3 n = normalize(params.geometry().normal());
@@ -162,6 +177,10 @@ void streetSurface(realitykit::surface_parameters params) {
         float open = baked(maps.specular(), p) * hollow(maps.custom(), uv, thick);
         color = shaded(color, open);
         params.surface().set_ambient_occlusion(half(open));
+    }
+    if (step >= 11 && isIce > 0) {
+        float3 toEye = normalize(eyePosition(params) - params.geometry().world_position());
+        params.surface().set_emissive_color(half3(float3(2.6, 3.2, 3.6) * glint(p, toEye) * isIce * cover));
     }
     params.surface().set_base_color(half3(color));
     params.surface().set_roughness(half(mix(roadRough, snowRough, white)));

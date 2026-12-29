@@ -172,6 +172,16 @@ final class GameSession {
         }
     }
 
+    #if DEBUG
+    /// Şəkil üçün: əşyalar kürəyin yolunda gizlənir.
+    func hideItemsAhead() {
+        items = LostItemKind.allCases.enumerated().map { i, kind in
+            LostItem(kind: kind, position: layout.shovelStart + [Float(i % 2) * 0.7 - 0.35, -0.5 - Float(i) * 0.3])
+        }
+        nightID += 1
+    }
+    #endif
+
     private func startMorning() {
         touchEnded()
         check()

@@ -112,7 +112,7 @@ final class StreetScene {
     private static func color(_ c: SIMD3<Float>) -> UIColor { UIColor(red: CGFloat(c.x), green: CGFloat(c.y), blue: CGFloat(c.z), alpha: 1) }
 
     /// Vizual addımlar (step 4) buradan açılıb-bağlanır.
-    /// 0 düz rəngli qar, 1 həqiqi hündürlük, 2 modellər, 3 küçənin əşyaları, 4 normal map, 5 PBR, 6 ay kölgəsi, 7 ambient occlusion, 8 HDRI göyü, 9 duman, 10 hissəciklər.
+    /// 0 düz rəngli qar, 1 həqiqi hündürlük, 2 modellər, 3 küçənin əşyaları, 4 normal map, 5 PBR, 6 ay kölgəsi, 7 ambient occlusion, 8 HDRI göyü, 9 duman, 10 hissəciklər, 11 bloom (GameView).
     func apply(visualStep: Int) {
         let isRaised = visualStep >= 1 && surface != nil
         surface?.entity.isEnabled = isRaised

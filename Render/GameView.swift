@@ -24,6 +24,10 @@ final class StreetARView: ARView {
     private let snowMap: SnowColorMap?
     private let sound = SoundEngine()
     private let haptics = HapticEngine()
+    /// VISUAL_STEP 11.
+    private let post = PostEffects()
+    private var hasPost = false
+    private var ticks = 0
     private var updates: (any Cancellable)?
     private var touch: UITouch?
     private var stickOrigin = CGPoint.zero
@@ -84,7 +88,17 @@ final class StreetARView: ARView {
         }
     }
 
+    /// RealityKit bunu yalnız səhnədə aktiv kamera olandan sonra qəbul edir (əvvəl yazılsa çökür), ona görə ilk kadrlardan sonra qoşulur.
+    private func connectPost() {
+        ticks += 1
+        let wants = (appliedStep ?? 0) >= 11
+        guard ticks > 2, wants != hasPost, let post else { return }
+        hasPost = wants
+        renderCallbacks.postProcess = wants ? { post.render($0) } : nil
+    }
+
     private func tick(_ frameTime: Float) {
+        connectPost()
         #if DEBUG
         let dt = demo?.step(game) ?? frameTime
         #else
@@ -144,10 +158,13 @@ final class StreetARView: ARView {
         street.apply(now)
         #if DEBUG
         if let look = Self.fixedLook { street.apply(look) }
-        street.particles?.update(from: game, pose: Self.fixedLook ?? now, dt: dt)
+        let seen = Self.fixedLook ?? now
         #else
-        street.particles?.update(from: game, pose: now, dt: dt)
+        let seen = now
         #endif
+        street.particles?.update(from: game, pose: seen, dt: dt)
+        let found = game.items.filter { $0.state == .found }.map { SIMD3($0.position.x, 0.08, $0.position.y) }
+        post?.show(items: PostEffects.marks(found, pose: seen, aspect: Float(bounds.width / max(bounds.height, 1))))
         street.shovel.arms.isEnabled = game.isFirstPerson && eyeBlend > 0.6
         street.moveShovel(to: shovel.position, heading: shovel.heading, isDown: shovel.isDown,
                           sway: sin(stride * 0.5) * 0.012 * bobAmount, dt: dt)
