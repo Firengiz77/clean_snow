@@ -164,7 +164,7 @@ void streetSurface(realitykit::surface_parameters params) {
     }
     params.surface().set_base_color(half3(color));
     params.surface().set_roughness(half(mix(roadRough, snowRough, white)));
-    params.surface().set_specular(half(mix(0.6, mix(0.3, 1.0, isIce), white)));
+    params.surface().set_specular(half(mix(0.6, mix(0.3, step >= 8 ? 0.55 : 1.0, isIce), white)));  // HDRI-də üfüq parlaqdır, buz ağarmasın
     params.surface().set_metallic(0);
 }
 

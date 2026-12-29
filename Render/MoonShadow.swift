@@ -7,6 +7,8 @@ enum MoonShadow {
     static let depth: Float = 60
     /// Kölgə görünsün deyə səhnənin işığı mühitdən aya keçir, ümumi parlaqlıq təxminən qalır.
     static let moonIntensity: Float = 3500
+    /// VISUAL_STEP 8: səhər göyü açılanda ayın qalan işığı.
+    static let dawnIntensity: Float = 1300
     static let ambientExponent: Float = -1.3
 
     struct Area: Equatable {

@@ -51,6 +51,7 @@ final class StreetARView: ARView {
         street.root.addChild(actors.root)
         accessibilityIdentifier = "street"
         if let snowMap { street.showSnow(snowMap, grid: game.world.grid) }
+        Task { [street] in await street.loadSky() }
         updates = scene.subscribe(to: SceneEvents.Update.self) { [weak self] event in
             self?.tick(Float(event.deltaTime))
         }
@@ -104,8 +105,23 @@ final class StreetARView: ARView {
             street.updateSnow(game.world.grid, changed: changed)
         }
         moveView(shovel, speed: isPlaying ? shovel.contact.speed : 0, dt: dt)
-        actors.update(from: game)
+        if actors.update(from: game) { street.sky.light(actors.root) }
+        #if DEBUG
+        street.show(dawn: Self.fixedDawn ?? game.dawn)
+        #else
+        street.show(dawn: game.dawn)
+        #endif
     }
+
+    #if DEBUG
+    /// Göyün keçidini şəkil üçün dondurur: `-dawn 0.5`.
+    private static let fixedDawn = UserDefaults.standard.object(forKey: "dawn") == nil ? nil : UserDefaults.standard.float(forKey: "dawn")
+    /// Oyunun kamerasından görünməyən yerə baxmaq üçün: `-look x,y,z,dx,dy,dz`.
+    private static let fixedLook: ViewPose? = {
+        let n = (UserDefaults.standard.string(forKey: "look") ?? "").split(separator: ",").compactMap { Float($0) }
+        return n.count == 6 ? ViewPose(eye: [n[0], n[1], n[2]], forward: normalize([n[3], n[4], n[5]]), fovDegrees: 70) : nil
+    }()
+    #endif
 
     private var showsEyes: Bool { game.isFirstPerson && (game.phase == .menu || game.phase == .playing) }
 
@@ -126,6 +142,9 @@ final class StreetARView: ARView {
         let now = ViewPose.mix(overhead, eyes, t)
         pose = now
         street.apply(now)
+        #if DEBUG
+        if let look = Self.fixedLook { street.apply(look) }
+        #endif
         street.shovel.arms.isEnabled = game.isFirstPerson && eyeBlend > 0.6
         street.moveShovel(to: shovel.position, heading: shovel.heading, isDown: shovel.isDown,
                           sway: sin(stride * 0.5) * 0.012 * bobAmount, dt: dt)

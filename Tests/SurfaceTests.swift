@@ -1,3 +1,4 @@
+import CoreGraphics
 import RealityKit
 import simd
 import Testing
@@ -152,5 +153,48 @@ struct SurfaceTests {
             SurfaceLibrary.dress(e, visualStep: 6)
             #expect(models(in: e).flatMap(\.materials).allSatisfy { $0 is PhysicallyBasedMaterial })
         }
+    }
+
+    // MARK: VISUAL_STEP 8
+
+    /// HDRI-nin ən parlaq nöqtəsi ay işığının gəldiyi yerdir və parlaqlığı 1-də kəsilməyib.
+    @Test func moonInSkyMatchesMoonlight() throws {
+        let image = try #require(NightSky.panorama("sky_night")), w = image.width, h = image.height
+        var pixels = [Float](repeating: 0, count: w * h * 4)
+        let space = try #require(CGColorSpace(name: CGColorSpace.extendedLinearSRGB))
+        let info = CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.floatComponents.rawValue | CGBitmapInfo.byteOrder32Little.rawValue
+        pixels.withUnsafeMutableBytes { raw in
+            CGContext(data: raw.baseAddress, width: w, height: h, bitsPerComponent: 32, bytesPerRow: w * 16, space: space, bitmapInfo: info)?
+                .draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
+        }
+        let best = try #require((0..<(w * h)).max { pixels[$0 * 4 + 1] < pixels[$1 * 4 + 1] })
+        #expect(pixels[best * 4 + 1] > 4)
+        let turn = ((Float(best % w) + 0.5) / Float(w) - 0.5) * 2 * .pi, rise = (0.5 - (Float(best / w) + 0.5) / Float(h)) * .pi
+        #expect(dot(MoonShadow.toMoon, [sin(turn) * cos(rise), sin(rise), -cos(turn) * cos(rise)]) > cos(2 * .pi / 180))
+    }
+
+    /// Səhər 06:00-dan sonra başlayır, sıçrayışsız artır və 07:00-da tam açılır.
+    @Test func dawnComesSmoothlyBeforeSeven() {
+        var clock = GameClock(rules: NightRules()), last: Float = 0
+        while !clock.isOver {
+            clock.advance(1 / 30)
+            #expect(clock.dawn >= last && clock.dawn - last < 0.002)
+            if clock.minuteOfDay < 6 * 60 { #expect(clock.dawn == 0) }
+            last = clock.dawn
+        }
+        #expect(last == 1)
+    }
+
+    /// Göyün işığını bütün modellər alır, 8-dən əvvəlki addımlarda heç biri almır.
+    @Test func skyLightsEveryModel() async {
+        let scene = StreetScene(layout: layout)
+        func lit(_ e: Entity) -> [Bool] {
+            e === scene.sky.root ? [] : (e.components.has(ModelComponent.self) ? [e.components.has(ImageBasedLightReceiverComponent.self)] : []) + e.children.flatMap(lit)
+        }
+        await scene.loadSky()
+        scene.apply(visualStep: 8)
+        #expect(!lit(scene.root).isEmpty && lit(scene.root).allSatisfy { $0 })
+        scene.apply(visualStep: 7)
+        #expect(lit(scene.root).allSatisfy { !$0 })
     }
 }

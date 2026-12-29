@@ -18,7 +18,10 @@ final class NightActors {
         for roof in roofs { SurfaceLibrary.dress(roof.children[1], visualStep: visualStep) }
     }
 
-    func update(from session: GameSession) {
+    /// Yeni əşya yarananda true qaytarır.
+    @discardableResult
+    func update(from session: GameSession) -> Bool {
+        let before = (nightID, walkers.count)
         if nightID != session.nightID { rebuild(session) }
         for (entity, roof) in zip(roofs, session.roofs) {
             place(entity, roof)
@@ -27,6 +30,7 @@ final class NightActors {
         }
         for item in session.items { items[item.kind]?.isEnabled = item.state == .found }
         updateWalkers(session)
+        return before != (nightID, walkers.count)
     }
 
     private func rebuild(_ session: GameSession) {

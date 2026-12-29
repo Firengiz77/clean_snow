@@ -47,6 +47,9 @@ final class GameSession {
     /// Yerdəki və hələ maşınların üstündə olan bütün qar.
     var totalSnow: Double { roofs.reduce(world.grid.totalVolume) { $0 + Double($1.pendingVolume) } }
 
+    /// Göyün vəziyyəti: 0 gecə, 1 səhər. Adamlar yola çıxanda artıq işıqlıdır.
+    var dawn: Float { phase == .menu ? 0 : phase == .playing ? clock.dawn : 1 }
+
     func startNight() { startNight(seed: .random(in: 0 ... .max)) }
 
     func startNight(seed: UInt64) {

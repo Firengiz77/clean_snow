@@ -20,8 +20,11 @@ final class StreetScene {
     private var yards: [ModelEntity] = []
     private var lift: Float = 0
     private let moon = DirectionalLight()
+    let sky = NightSky()
     private var hasShadow = false
     private var shadowSize: Float = 0
+    private var hasSky = false
+    private var shownDawn: Float = -1
     let layout: StreetLayout
 
     init(layout: StreetLayout) {
@@ -30,6 +33,7 @@ final class StreetScene {
         camera.camera.fieldOfViewInDegrees = CameraRig.fovDegrees
         camera.camera.fieldOfViewOrientation = .vertical
         root.addChild(camera)
+        root.addChild(sky.root)
         root.addChild(boxes)
         root.addChild(models)
         buildLights()
@@ -85,10 +89,27 @@ final class StreetScene {
         camera.look(at: pose.eye + pose.forward, from: pose.eye, relativeTo: nil)
         camera.camera.fieldOfViewInDegrees = pose.fovDegrees
         moveShadow(pose)
+        sky.follow(pose.eye)
     }
 
+    /// VISUAL_STEP 8: səhərə yaxın ay zəifləyir, işıq göydən gəlir. Ayın yeri dəyişmir, kölgələr sürüşmür.
+    func show(dawn: Float) {
+        sky.show(dawn: dawn)
+        guard hasSky, dawn != shownDawn else { return }
+        shownDawn = dawn
+        moon.light.intensity = simd_mix(MoonShadow.moonIntensity, MoonShadow.dawnIntensity, dawn)
+        moon.light.color = Self.color(simd_mix(SIMD3(0.72, 0.82, 1), SIMD3(1, 0.88, 0.80), SIMD3(repeating: dawn)))
+    }
+
+    func loadSky() async {
+        await sky.load()
+        sky.light(root)
+    }
+
+    private static func color(_ c: SIMD3<Float>) -> UIColor { UIColor(red: CGFloat(c.x), green: CGFloat(c.y), blue: CGFloat(c.z), alpha: 1) }
+
     /// Vizual addımlar (step 4) buradan açılıb-bağlanır.
-    /// 0 düz rəngli qar, 1 həqiqi hündürlük, 2 modellər, 3 küçənin əşyaları, 4 normal map, 5 PBR, 6 ay kölgəsi, 7 ambient occlusion.
+    /// 0 düz rəngli qar, 1 həqiqi hündürlük, 2 modellər, 3 küçənin əşyaları, 4 normal map, 5 PBR, 6 ay kölgəsi, 7 ambient occlusion, 8 HDRI göyü.
     func apply(visualStep: Int) {
         let isRaised = visualStep >= 1 && surface != nil
         surface?.entity.isEnabled = isRaised
@@ -104,6 +125,11 @@ final class StreetScene {
         shadowSize = 0
         if !hasShadow { moon.shadow = nil }
         moon.light.intensity = hasShadow ? MoonShadow.moonIntensity : 1800
+        moon.light.color = Self.color([0.72, 0.82, 1])
+        hasSky = visualStep >= 8
+        shownDawn = -1
+        sky.apply(visualStep: visualStep)
+        sky.light(root)
         for yard in yards { yard.model?.materials = [ground?.yard(visualStep: visualStep) ?? Self.yardPlain] }
         for part in [models, props, shovel.root] { SurfaceLibrary.dress(part, visualStep: visualStep) }
     }

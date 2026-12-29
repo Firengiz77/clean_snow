@@ -32,6 +32,12 @@ struct GameClock: Sendable {
 
     var isOver: Bool { elapsed >= rules.duration }
 
+    /// Səhərin açılması: 06:00-a qədər 0, 07:00-da 1, arası yumşaq.
+    var dawn: Float {
+        let t = min(max((elapsed / rules.duration - 2.0 / 3) * 3, 0), 1)
+        return t * t * (3 - 2 * t)
+    }
+
     var minuteOfDay: Int {
         let share = min(elapsed / rules.duration, 1)
         return rules.startMinute + Int(share * Float(rules.endMinute - rules.startMinute))

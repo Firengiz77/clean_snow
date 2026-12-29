@@ -59,6 +59,8 @@ enum SurfaceLibrary {
 
     static func detail(_ name: String) -> TextureResource? { texture(name, .raw) }
 
+    static func picture(_ name: String) -> TextureResource? { texture(name, .color) }
+
     private static func texture(_ name: String, _ semantic: TextureResource.Semantic) -> TextureResource? {
         if let known = textures[name] { return known }
         do {

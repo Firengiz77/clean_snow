@@ -1,0 +1,97 @@
+import CoreGraphics
+import ImageIO
+import Metal
+import RealityKit
+import UIKit
+
+/// VISUAL_STEP 8: qarlı gecə göyü. Görünən göy, səhnənin işığı və əks olunan mənzərə eyni panoramadandır (`tools/blender/step8.py`).
+/// 07:00-a yaxın hər üçü birlikdə səhərə keçir.
+@MainActor
+final class NightSky {
+    let root = Entity()
+    private let dome: ModelEntity
+    private var material: CustomMaterial?
+    private let probe = Entity()
+    private var lights: (night: EnvironmentResource, dawn: EnvironmentResource)?
+    private var isOn = false
+    private var dawn: Float = -1
+
+    /// İşığın gücü, 2-nin qüvvəti.
+    static let nightExponent: Float = 2.1
+    static let dawnExponent: Float = 2.0
+
+    init() {
+        dome = ModelEntity(mesh: .generateSphere(radius: 150), materials: [])
+        dome.components.set(DynamicLightShadowComponent(castsShadow: false))
+        root.addChild(dome)
+        root.addChild(probe)
+        root.isEnabled = false
+        guard let library = MTLCreateSystemDefaultDevice()?.makeDefaultLibrary(),
+              let night = SurfaceLibrary.picture("sky_night_view"), let morning = SurfaceLibrary.picture("sky_dawn_view"),
+              var material = try? CustomMaterial(surfaceShader: .init(named: "skySurface", in: library), lightingModel: .unlit) else { return }
+        material.baseColor.texture = .init(night)
+        material.emissiveColor.texture = .init(morning)
+        material.faceCulling = .none
+        self.material = material
+    }
+
+    /// İşıq hazır olana qədər səhnə standart mühitlə işıqlanır.
+    var isLit: Bool { isOn && lights != nil }
+
+    func apply(visualStep: Int) {
+        isOn = visualStep >= 8
+        root.isEnabled = isOn
+        dawn = -1
+    }
+
+    func load() async {
+        guard let night = Self.panorama("sky_night"), let morning = Self.panorama("sky_dawn") else { return }
+        do {
+            lights = (try await EnvironmentResource(equirectangular: night, withName: "sky_night"),
+                      try await EnvironmentResource(equirectangular: morning, withName: "sky_dawn"))
+            dawn = -1
+        } catch {
+            assertionFailure("Göy oxunmadı: \(error)")
+        }
+    }
+
+    /// Günbəz həmişə gözün ətrafındadır, ona görə göyə yaxınlaşmaq olmur.
+    func follow(_ eye: SIMD3<Float>) { dome.position = eye }
+
+    /// 0 gecə, 1 səhər. Dəyişiklik gözə görünməyən kiçik pillələrlə yazılır.
+    func show(dawn goal: Float) {
+        guard isOn, abs(goal - dawn) > 0.004 || (goal != dawn && (goal == 0 || goal == 1)) else { return }
+        dawn = goal
+        if var material {
+            material.custom.value = [goal, 0, 0, 0]
+            dome.model?.materials = [material]
+        }
+        if let lights {
+            let exponent = Self.nightExponent + (Self.dawnExponent - Self.nightExponent) * goal
+            let source: ImageBasedLightComponent.Source = goal == 0 ? .single(lights.night) : goal == 1 ? .single(lights.dawn)
+                : .blend(lights.night, lights.dawn, goal)
+            probe.components.set(ImageBasedLightComponent(source: source, intensityExponent: exponent))
+        }
+    }
+
+    /// Göyün işığını hər model ayrıca qəbul edir, yeni yaranan əşyalar da buradan keçməlidir.
+    func light(_ entity: Entity) {
+        if entity === root { return }
+        if entity.components.has(ModelComponent.self) {
+            if isLit {
+                entity.components.set(ImageBasedLightReceiverComponent(imageBasedLight: probe))
+            } else {
+                entity.components.remove(ImageBasedLightReceiverComponent.self)
+            }
+        }
+        for child in entity.children { light(child) }
+    }
+
+    /// EXR: ayın həqiqi parlaqlığı itməsin deyə 16 bitlik xətti rəng.
+    static func panorama(_ name: String) -> CGImage? {
+        guard let url = Bundle.main.url(forResource: name, withExtension: "exr"),
+              let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
+        let options = [kCGImageSourceShouldAllowFloat: true, kCGImageSourceDecodeRequest: kCGImageSourceDecodeToHDR] as CFDictionary
+        return CGImageSourceCreateImageAtIndex(source, 0, options)
+    }
+}
