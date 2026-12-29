@@ -6,12 +6,12 @@ import RealityKit
 final class SnowColorMap {
     /// Qalınlığı göstərən hazır rəng (VISUAL_STEP 0-4).
     var texture: TextureResource { colors.texture }
-    /// R qalınlıq (0...`fullThickness`), G növ (təzə 0, bərk 0.5, buz 1), BA kürəyin istiqaməti.
+    /// R qalınlığın kökü (0...`fullThickness`, nazik qarda dəqiqlik çoxdur), G növ (təzə 0, bərk 0.5, buz 1), BA kürəyin istiqaməti.
     var state: TextureResource { states.texture }
     /// Qarın altındakı yerin rəngi, A qar tökülən yerdir. Dəyişmir.
     var ground: TextureResource { grounds.texture }
 
-    static let fullThickness: Float = 0.25
+    static let fullThickness: Float = 0.8
 
     private let colors: GridTexture
     private let states: GridTexture
@@ -64,7 +64,7 @@ final class SnowColorMap {
 
     static func state(thickness h: Float, kind: SnowKind, trail: SIMD2<Float>) -> SIMD4<UInt8> {
         let direction = (trail * 0.5 + 0.5) * 255
-        return SIMD4(UInt8(min(h / fullThickness, 1) * 255), kind == .fresh ? 0 : kind == .hard ? 128 : 255,
+        return SIMD4(UInt8((min(h / fullThickness, 1).squareRoot() * 255).rounded()), kind == .fresh ? 0 : kind == .hard ? 128 : 255,
                      UInt8(direction.x.rounded()), UInt8(direction.y.rounded()))
     }
 

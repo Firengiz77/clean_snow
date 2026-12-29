@@ -20,7 +20,7 @@ final class AppSettings {
         isHapticsOn = defaults.object(forKey: "haptics") as? Bool ?? true
         isFirstPerson = defaults.object(forKey: "firstPerson") == nil || defaults.bool(forKey: "firstPerson")
         // Hazır olan son vizual addım.
-        let stored = defaults.object(forKey: "VISUAL_STEP") == nil ? 4 : defaults.integer(forKey: "VISUAL_STEP")
+        let stored = defaults.object(forKey: "VISUAL_STEP") == nil ? 5 : defaults.integer(forKey: "VISUAL_STEP")
         visualStep = min(max(stored, Self.visualStepRange.lowerBound), Self.visualStepRange.upperBound)
     }
 }

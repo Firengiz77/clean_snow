@@ -2,7 +2,7 @@
 #include <RealityKit/RealityKit.h>
 using namespace metal;
 
-// VISUAL_STEP 4: küçənin səthi. Qar, buz, asfalt və kürək izi bir şeyderdə qarışır, hər biri iri və incə iki ölçüdə.
+// VISUAL_STEP 4 (normal) və 5 (rəng, roughness): küçənin səthi. Qar, buz, asfalt və kürək izi bir şeyderdə qarışır, hər biri iri və incə iki ölçüdə.
 // Teksturaların yeri GroundMaterial.swift-də təyin olunur; detal teksturalarında RG normal, B tondur.
 
 constexpr sampler tiled(address::repeat, filter::linear, mip_filter::linear, max_anisotropy(4));
@@ -32,6 +32,19 @@ static float3 scratches(texture2d<half> map, float2 p, float2 doubled) {
     return mix(along(map, p, float2(cos(a), sin(a)), 1.0), along(map, p + 0.37, float2(cos(b), sin(b)), 1.0), t);
 }
 
+static float hash(float2 c) { return fract(sin(dot(c, float2(127.1, 311.7))) * 43758.5453); }
+
+/// Hamar iri ləkələr (0...1): su yığılan çuxur, qırov, çirk.
+static float cloud(float2 p) {
+    float sum = 0;
+    for (float weight = 0.65; weight > 0.3; weight -= 0.3, p = p * 2.7 + 5.1) {
+        float2 c = floor(p), f = p - c;
+        f = f * f * (3 - 2 * f);
+        sum += weight * mix(mix(hash(c), hash(c + float2(1, 0)), f.x), mix(hash(c + float2(0, 1)), hash(c + 1), f.x), f.y);
+    }
+    return sum;
+}
+
 /// Mailliyi verilən səthin normalı, teksturanın öz fəzasında.
 static void bend(realitykit::surface_parameters params, float2 slope) {
     float3 n = normalize(params.geometry().normal());
@@ -48,13 +61,21 @@ void streetSurface(realitykit::surface_parameters params) {
     float2 p = params.geometry().world_position().xz;
 
     float4 state = float4(maps.custom().sample(gridded, uv));
-    float thick = state.r * 0.25;
-    float isIce = smoothstep(0.7, 0.95, state.g);
-    float isHard = smoothstep(0.15, 0.45, state.g) * (1 - isIce);
+    float thick = state.r * state.r * 0.8;
+    bool isPBR = params.uniforms().custom_parameter().x >= 5;
     float2 trail = state.ba * 2 - 1;
     float swept = smoothstep(0.3, 0.8, length(trail));
 
     float3 fine = detail(maps.normal(), p, 0.8), coarse = detail(maps.normal(), p.yx + 3.7, 3.4);
+    float blot = isPBR ? cloud(p * 1.1) : 0.5;
+    // Buzun və izin düz kənarı əyilir, düzbucaqlı kimi görünmür.
+    float kind = state.g;
+    if (isPBR) {
+        float2 shift = float2(cloud(p * 2.3 + 11), cloud(p * 2.3 + 47)) - 0.5;
+        kind = float(maps.custom().sample(gridded, uv + shift * 0.3 / float2(12, 24)).g) + (fine.z - 0.5) * 0.12;
+    }
+    float isIce = smoothstep(0.7, 0.95, kind);
+    float isHard = smoothstep(0.15, 0.45, kind) * (1 - isIce);
     float3 stone = detail(maps.roughness(), p, 1.0), worn = detail(maps.roughness(), p + 0.4, 5.3);
     float3 cut = scratches(maps.metallic(), p, trail);
     float3 frozen = detail(maps.ambient_occlusion(), p, 1.5);
@@ -69,11 +90,48 @@ void streetSurface(realitykit::surface_parameters params) {
     float2 snow = mix(mix(fresh, packed, isHard), frozen.xy * 0.7 + coarse.yx * 0.12, isIce);
     snow = mix(snow, fine.xy * 0.4 + cut.xy * 1.7, cuts);
     float2 road = stone.xy * 0.9 + worn.xy * 0.5 + cut.xy * 1.5 * cuts;
-    bend(params, mix(road, snow, cover));
+    if (!isPBR) {
+        bend(params, mix(road, snow, cover));
+        half3 color = maps.base_color().sample(gridded, uv).rgb;
+        params.surface().set_base_color(color * half(mix(0.92 + 0.16 * stone.z, 1.0, cover)));
+        params.surface().set_roughness(0.85h);
+        params.surface().set_metallic(0);
+        return;
+    }
 
-    half3 color = maps.base_color().sample(gridded, uv).rgb;
-    params.surface().set_base_color(color * half(mix(0.92 + 0.16 * stone.z, 1.0, cover)));
-    params.surface().set_roughness(0.85h);
+    float4 under = float4(maps.emissive_color().sample(gridded, uv));
+
+    // Asfalt: hər yer nəmdir, çuxurlarda su yığılıb.
+    float wet = smoothstep(0.42, 0.60, blot - (stone.z - 0.5) * 0.14);
+    float3 roadColor = under.rgb * (0.55 + 0.95 * stone.z) * mix(1.15, 0.55, wet);
+    float roadRough = mix(0.55 - 0.15 * stone.z, 0.10, wet);
+    road *= mix(1.0, 0.16, wet);
+    // Kürək cızıqlarında nazik qar tozu qalır.
+    float dust = cuts * smoothstep(0.62, 1.0, cut.z) * smoothstep(0.35, 0.7, cloud(p * 3.1 + 23)) * 0.5 * (1 - 0.8 * wet);
+
+    // Təzə qar: mat, qalınlaşdıqca ağarır.
+    float high = sqrt(saturate((thick - 0.1) / 0.6));
+    float3 freshColor = mix(float3(0.36, 0.45, 0.62), float3(0.90, 0.93, 0.98), high);
+    freshColor *= 0.80 + 0.24 * fine.z + 0.16 * (blot - 0.5);
+    // Bərk qar: tapdanmış, çirkli, bir az parlaq.
+    float grime = smoothstep(0.3, 0.7, cloud(p * 2.7 + 7));
+    float3 hardColor = mix(float3(0.21, 0.235, 0.28), float3(0.125, 0.12, 0.125), grime * 0.7) * (0.8 + 0.4 * fine.z);
+    float hardRough = mix(0.5, 0.32, grime);
+    // Buz: tünd, şəffaf dərinlik, ağ çatlar, yer-yer qırov.
+    float frost = smoothstep(0.5, 0.8, cloud(p * 1.9 + 31)) * 0.55;
+    float3 iceColor = mix(float3(0.030, 0.105, 0.150), float3(0.07, 0.21, 0.28), blot);
+    iceColor = mix(iceColor, float3(0.62, 0.76, 0.84), saturate(frozen.z * 0.85 + frost));
+    float iceRough = 0.05 + 0.35 * frozen.z + 0.7 * frost;
+
+    float3 snowColor = mix(mix(freshColor, hardColor, isHard), iceColor, isIce);
+    float snowRough = mix(mix(0.96, hardRough, isHard), iceRough, isIce);
+    snowColor *= mix(float3(1), float3(0.60, 1.0, 0.80), under.a);
+
+    float white = max(cover, dust);
+    bend(params, mix(road, snow, cover));
+    params.surface().set_base_color(half3(saturate(mix(roadColor, mix(float3(0.5, 0.58, 0.7), snowColor, cover), white))));
+    params.surface().set_roughness(half(mix(roadRough, snowRough, white)));
+    params.surface().set_specular(half(mix(0.6, mix(0.3, 1.0, isIce), white)));
     params.surface().set_metallic(0);
 }
 
@@ -84,7 +142,10 @@ void yardSurface(realitykit::surface_parameters params) {
     float2 p = params.geometry().world_position().xz;
     float3 fine = detail(maps.normal(), p, 0.8), coarse = detail(maps.normal(), p.yx + 3.7, 3.4);
     bend(params, fine.xy * 1.1 + coarse.yx * 1.0);
-    params.surface().set_base_color(half3(params.material_constants().base_color_tint()));
-    params.surface().set_roughness(0.85h);
+    float3 color = params.material_constants().base_color_tint();
+    bool isPBR = params.uniforms().custom_parameter().x >= 5;
+    if (isPBR) color = float3(0.36, 0.45, 0.62) * (0.80 + 0.24 * fine.z + 0.16 * (cloud(p * 1.1) - 0.5));
+    params.surface().set_base_color(half3(color));
+    params.surface().set_roughness(isPBR ? 0.96h : 0.85h);
     params.surface().set_metallic(0);
 }

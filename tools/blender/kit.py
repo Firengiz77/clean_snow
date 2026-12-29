@@ -37,7 +37,7 @@ TILE = {
     "paint_red": (1.6, 1.6), "paint_teal": (1.6, 1.6), "paint_amber": (1.6, 1.6),
 }
 # Naxışı hissənin uzunluğu boyunca gedənlər (taxta lifi, metalın cızığı, parça).
-ALONG = {"wood", "wood_old", "door_a", "door_b", "trim", "siding", "bark", "birch", "steel", "iron", "blade", "glove", "cuff", "sleeve"}
+ALONG = {"wood", "wood_old", "door_a", "door_b", "trim", "siding", "bark", "birch", "steel", "iron", "glove", "cuff", "sleeve"}
 
 
 def unwrap(o):
@@ -80,6 +80,10 @@ def unwrap(o):
         ou, ov = shift if along else ((4.75 / tu, -0.38 / tv) if name.startswith("brick") else (0, 0))
         for li in poly.loop_indices:
             q = me.vertices[me.loops[li].vertex_index].co
+            if name.startswith("paint") and abs(n.z) > max(abs(n.x), abs(n.y)):
+                # Yan üzdə v hündürlükdür (palçıq aşağıda), üst üz isə təmiz hissədən götürülür.
+                layer.data[li].uv = (q.x / tu, 0.7 + q.y * 0.07)
+                continue
             layer.data[li].uv = (q.dot(fu) / tu + ou, q.dot(fv) / tv + ov)
 
 

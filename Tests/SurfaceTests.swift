@@ -57,4 +57,35 @@ struct SurfaceTests {
         #expect(trail([-3.2, -9]) == .zero)
         #expect(SnowColorMap.state(thickness: 0, kind: .ice, trail: .zero) == [0, 255, 128, 128])
     }
+
+    // MARK: VISUAL_STEP 5
+
+    /// İşıq verənlərdən başqa heç bir səth tək rəngdə və tək parıltıda qalmır.
+    @Test func everySurfaceIsStainedAtStepFive() throws {
+        for file in files {
+            let e = try #require(ModelLibrary.clone(file: file))
+            let names = models(in: e).flatMap(\.materials).map(\.name)
+            SurfaceLibrary.dress(e, visualStep: 5)
+            for (known, dressed) in zip(names, models(in: e).flatMap(\.materials)) {
+                let name = try #require(known), material = try #require(dressed as? PhysicallyBasedMaterial)
+                let isLit = ["window", "bulb", "curtain"].contains(name)
+                #expect((material.baseColor.texture != nil) != isLit && (material.roughness.texture != nil) != isLit, "\(file) \(name)")
+            }
+        }
+    }
+
+    @Test func finishesMatchRealMaterials() throws {
+        func finish(_ name: String) throws -> SurfaceLibrary.Finish { try #require(SurfaceLibrary.finish(of: name)) }
+        #expect(try finish("steel").metallic == 1 && finish("blade").metallic == 1 && finish("snow").metallic == 0)
+        #expect(try finish("ice").roughness < 0.2 && finish("snow").roughness > 0.9 && finish("sleeve").roughness > 0.9)
+        #expect(try finish("paint_red").clearcoat == 1 && finish("brick").clearcoat == 0)
+    }
+
+    /// Nazik qar 8 bitdə də dəqiq qalır: təmiz sayılan hədd aydın seçilir.
+    @Test func stateKeepsThinSnowPrecise() {
+        for h: Float in [0.004, 0.02, 0.1, 0.5] {
+            let r = Float(SnowColorMap.state(thickness: h, kind: .fresh, trail: .zero).x) / 255
+            #expect(abs(r * r * SnowColorMap.fullThickness - h) < 0.002 + h * 0.01)
+        }
+    }
 }

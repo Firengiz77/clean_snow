@@ -1,4 +1,5 @@
-"""VISUAL_STEP 4: normal map-lər. Hər birində iri və incə iki ölçü var, kənarları təkrarlananda tikiş görünmür.
+"""VISUAL_STEP 4: normal map-lər (_n). Hər birində iri və incə iki ölçü var, kənarları təkrarlananda tikiş görünmür.
+VISUAL_STEP 5: eyni naxışlardan rəng (_c, materialın rənginə vurulur), roughness (_r) və metallic (_m) ləkələri.
 blender -b -P tools/blender/step4.py"""
 import os, struct, sys, zlib
 import numpy as np
@@ -176,5 +177,88 @@ def build_normals():
     return maps
 
 
+def half(x):
+    """İki dəfə kiçildir: ləkəyə normal qədər dəqiqlik lazım deyil."""
+    return (x[::2, ::2] + x[1::2, ::2] + x[::2, 1::2] + x[1::2, 1::2]) / 4
+
+
+def mix(a, b, t):
+    t = np.asarray(t)[..., None] if np.ndim(a) == 1 or np.ndim(b) == 1 or np.ndim(a) == 3 else t
+    return np.asarray(a) * (1 - t) + np.asarray(b) * t
+
+
+def stains(name, color, rough, metal=None):
+    save(name + "_c", half(np.clip(color, 0, 1)))
+    save(name + "_r", half(np.clip(rough, 0, 1)))
+    if metal is not None:
+        save(name + "_m", half(np.clip(metal, 0, 1)))
+
+
+def rgb(gray, warm=0.0):
+    """Boz çarpan; warm > 0 tünd yerləri qəhvəyiyə çəkir."""
+    dark = 1 - gray
+    return np.stack([gray, gray - dark * warm * 0.25, gray - dark * warm * 0.6], -1)
+
+
+def build_stains(m):
+    big = lambda n, a=150, b=700: smooth(noise(n, a, b, slope=1.2), -1.4, 1.4)
+    n = 1024
+    h, tone, face = m["brick"]
+    soot, damp = big(n), smooth(noise(n, 120, 500, slope=1), 0.3, 1.2)
+    body = 0.72 + tone * 0.3 + noise(n, 4, 12) * 0.03
+    brick_c = rgb(body * (0.86 + 0.14 * soot), 0.3)
+    stains("brick", mix(np.stack([np.full((n, n), v) for v in (0.92, 1.0, 1.0)], -1) * (0.62 + 0.1 * soot[..., None]), brick_c, face), 0.95 - 0.3 * damp * face)
+
+    _, ring = m["wood"]
+    age = big(n)
+    stains("wood", rgb(0.62 + 0.3 * ring + 0.12 * (age - 0.5), 0.5), 0.95 - 0.28 * age - 0.1 * ring)
+
+    # Boyanmış taxta: lif yalnız boyanın altından sezilir.
+    chip = smooth(noise(n, 5, 22, 7), 2.3, 2.8)
+    stains("painted", rgb(0.9 + 0.05 * ring + 0.08 * (age - 0.5) - 0.35 * chip, 0.4), 0.72 + 0.14 * age + 0.3 * chip)
+
+    _, fine, dent, lone = m["metal"]
+    dull = big(n)
+    stains("metal", rgb(0.72 + 0.16 * dull + fine * 0.03 + lone * 0.1, 0.25), 0.55 + 0.33 * dull + fine * 0.05 - lone * 0.2)
+
+    _, knit = m["fabric"]
+    fuzz = big(512, 60, 300)
+    stains("fabric", rgb(0.66 + 0.26 * unit(knit) + 0.1 * (fuzz - 0.5)), 0.9 + 0.1 * fuzz)
+
+    _, trowel, pits = m["stone"]
+    wet = big(n)
+    stains("stone", rgb(0.86 + 0.1 * wet + trowel * 0.02 - pits * 0.12, 0.3), 0.97 - 0.3 * (1 - wet))
+
+    _, ridge = m["bark"]
+    stains("bark", rgb(0.5 + 0.5 * ridge, 0.2), 0.98 - 0.12 * ridge)
+    _, tuft = m["leaf"]
+    stains("leaf", rgb(0.55 + 0.45 * tuft), 0.95 - 0.2 * tuft)
+
+    settle, grain = big(n), noise(n, 4, 12)
+    snow_c = np.stack([0.93 + 0.04 * settle, 0.95 + 0.03 * settle, 0.98 + 0.02 * settle], -1) + grain[..., None] * 0.012
+    stains("snow", snow_c, 0.92 + 0.08 * settle)
+
+    # Boya: v = 0...1 yan üzdə hündürlükdür (0-1.6 m), aşağıda yol duzu və palçıq qalır.
+    v = np.broadcast_to(((np.arange(n) + 0.5) / n)[:, None], (n, n))
+    splash = smooth(0.34 + noise(n, 20, 200, slope=0.8) * 0.05 - v, 0.0, 0.26) + smooth(v, 0.985, 1.0)
+    specks = scatter(n, 1500, 2, 5) * smooth(0.6 - v, 0, 0.5)
+    film = big(n)
+    dirt = np.clip(splash * 0.75 + specks * 0.45, 0, 1)
+    stains("paint", rgb((0.88 + 0.12 * film) * (1 - 0.5 * dirt), 0.35), 0.42 + 0.14 * film + 0.6 * dirt)
+    save("paint_coat_r", half(np.clip(0.04 + 0.1 * film + 0.9 * dirt, 0, 1)))
+
+    # Hamar səthlər (şüşə, plastik, rezin): barmaq izi və duz ləkəsi.
+    a, spots = big(n), smooth(noise(n, 14, 60, slope=0.6), 1.0, 2.2)
+    stains("smooth", rgb(0.84 + 0.14 * a + 0.08 * spots), 0.5 + 0.3 * a + 0.3 * spots)
+
+    # Kürəyin tiyəsi: aşağı kənarda (v = 0) boya sürtülüb, altından cızıqlı polad çıxır.
+    worn = smooth(0.13 + noise(n, 30, 160, 5, 0.6) * 0.035 - v, 0, 0.05)
+    cuts = smooth(noise(n, 3, 9, 26), 2.0, 2.6) + smooth(noise(n, 5, 14, 14), 2.35, 2.8) + smooth(noise(n, 3, 8, 0.05), 2.7, 3.2)
+    bare = np.clip(worn + cuts * (0.45 + 0.55 * smooth(0.5 - v, 0, 0.4)), 0, 1)
+    paint = np.stack([np.full((n, n), c) for c in (0.17, 0.37, 0.60)], -1) * (0.88 + 0.13 * big(n) + noise(n, 3, 8, 40) * 0.02)[..., None]
+    steel = np.stack([np.full((n, n), c) for c in (0.74, 0.76, 0.79)], -1) * (0.88 + 0.07 * fine)[..., None]
+    stains("blade", mix(paint, steel, bare), 0.5 + 0.2 * big(n) - 0.18 * bare + fine * 0.03, bare)
+
+
 if __name__ == "__main__":
-    build_normals()
+    build_stains(build_normals())

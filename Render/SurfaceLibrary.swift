@@ -28,6 +28,34 @@ enum SurfaceLibrary {
         }
     }
 
+    /// VISUAL_STEP 5: səthin nədən olduğu. `roughness` `_r` teksturasına vurulur.
+    struct Finish {
+        var stains: String
+        var roughness: Float
+        var metallic: Float = 0
+        var clearcoat: Float = 0
+    }
+
+    static func finish(of name: String) -> Finish? {
+        switch name {
+        case "window", "bulb", "curtain": nil   // işıq verənlər
+        case "paint_red", "paint_teal", "paint_amber": Finish(stains: "paint", roughness: 0.75, clearcoat: 1)
+        case "glass": Finish(stains: "smooth", roughness: 0.14, clearcoat: 1)
+        case "ice": Finish(stains: "smooth", roughness: 0.12, clearcoat: 1)
+        case "headlight", "taillight": Finish(stains: "smooth", roughness: 0.2, clearcoat: 1)
+        case "plastic", "bin_green": Finish(stains: "smooth", roughness: 0.75)
+        case "plate": Finish(stains: "smooth", roughness: 0.6)
+        case "rubber": Finish(stains: "smooth", roughness: 1.3)
+        case "steel": Finish(stains: "metal", roughness: 0.5, metallic: 1)
+        case "iron": Finish(stains: "metal", roughness: 0.75, metallic: 0.6)
+        case "blade": Finish(stains: "blade", roughness: 0.85, metallic: 1)
+        case "door_a", "door_b": Finish(stains: "painted", roughness: 0.6, clearcoat: 0.3)
+        case "wood": Finish(stains: "wood", roughness: 0.7)
+        case "trim", "siding": Finish(stains: "painted", roughness: 0.95)
+        default: pattern(of: name).map { Finish(stains: $0, roughness: 1) }
+        }
+    }
+
     static func detail(_ name: String) -> TextureResource? { texture(name, .raw) }
 
     private static func texture(_ name: String, _ semantic: TextureResource.Semantic) -> TextureResource? {
@@ -60,7 +88,29 @@ enum SurfaceLibrary {
         if let pattern = pattern(of: name), let normal = texture(pattern + "_n", .normal) {
             material.normal = .init(texture: .init(normal))
         }
+        if step >= 5, let finish = finish(of: name) { apply(finish, name: name, to: &material) }
         cache[key] = material
         return material
+    }
+
+    private static func apply(_ finish: Finish, name: String, to material: inout PhysicallyBasedMaterial) {
+        guard let color = texture(finish.stains + "_c", .color), let rough = texture(finish.stains + "_r", .raw) else { return }
+        // Tiyənin teksturasında boya ilə polad bir yerdədir, ona görə rəng ondan gəlir.
+        let tint = finish.stains == "blade" ? .white : material.baseColor.tint
+        material.baseColor = .init(tint: tint, texture: .init(color))
+        material.roughness = .init(scale: finish.roughness, texture: .init(rough))
+        if finish.stains == "blade", let bare = texture("blade_m", .raw) {
+            material.metallic = .init(scale: 1, texture: .init(bare))
+        } else {
+            material.metallic = .init(floatLiteral: finish.metallic)
+        }
+        if finish.clearcoat > 0 {
+            material.clearcoat = .init(floatLiteral: finish.clearcoat)
+            if finish.stains == "paint", let coat = texture("paint_coat_r", .raw) {
+                material.clearcoatRoughness = .init(scale: 1, texture: .init(coat))
+            } else {
+                material.clearcoatRoughness = 0.06
+            }
+        }
     }
 }
