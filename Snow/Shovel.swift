@@ -197,6 +197,7 @@ struct Shovel {
         var moves: [(Int, SIMD2<Float>, Float)] = []
         forEachCell(on: grid, back: config.bladeDepth, front: 0) { i, p, across in
             blade.insert(i)
+            grid.markTrail(i, heading: heading)
             if grid.thickness[i] > 0 { moves.append((i, p, across)) }
         }
         let cell = config.cellSize

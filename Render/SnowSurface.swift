@@ -8,13 +8,19 @@ final class SnowSurface {
         var x, y, z: Float
         var nx, ny, nz: Float
         var u, v: Float
+        // Normal map üçün: T dünyanın x, B isə -z oxu boyuncadır.
+        var tx, ty, tz: Float
+        var bx, by, bz: Float
     }
 
     let entity: ModelEntity
     private let mesh: LowLevelMesh
     private let relief: SnowRelief
+    private let plain: PhysicallyBasedMaterial
+    private let detailed: GroundMaterial?
 
-    init?(grid: SnowGrid, map: SnowColorMap) {
+    init?(grid: SnowGrid, map: SnowColorMap, detailed: GroundMaterial?) {
+        self.detailed = detailed
         let w = grid.columns, h = grid.rows, stride = MemoryLayout<Vertex>.stride
         var d = LowLevelMesh.Descriptor()
         d.vertexCapacity = w * h
@@ -24,6 +30,8 @@ final class SnowSurface {
             .init(semantic: .position, format: .float3, offset: 0),
             .init(semantic: .normal, format: .float3, offset: 12),
             .init(semantic: .uv0, format: .float2, offset: 24),
+            .init(semantic: .tangent, format: .float3, offset: 32),
+            .init(semantic: .bitangent, format: .float3, offset: 44),
         ]
         d.vertexLayouts = [.init(bufferIndex: 0, bufferStride: stride)]
         guard let mesh = try? LowLevelMesh(descriptor: d) else { return nil }
@@ -49,9 +57,14 @@ final class SnowSurface {
         material.baseColor = .init(tint: .white, texture: .init(map.texture))
         material.roughness = 0.85
         material.metallic = 0.0
+        plain = material
         guard let resource = try? MeshResource(from: mesh) else { return nil }
         entity = ModelEntity(mesh: resource, materials: [material])
         update(from: grid, rect: CellRect(minX: 0, maxX: w - 1, minY: 0, maxY: h - 1))
+    }
+
+    func apply(visualStep: Int) {
+        entity.model?.materials = [detailed?.street(visualStep: visualStep) ?? plain]
     }
 
     func update(from grid: SnowGrid, rect: CellRect) {
@@ -69,8 +82,10 @@ final class SnowSurface {
                     for x in r.minX...r.maxX {
                         let p = grid.center(x, y)
                         let n = normalize(SIMD3<Float>(height(x - 1, y) - height(x + 1, y), 2 * cell, height(x, y - 1) - height(x, y + 1)))
+                        let t = normalize(SIMD3<Float>(n.y, -n.x, 0)), b = cross(n, t)
                         out[y * w + x] = Vertex(x: p.x, y: height(x, y), z: p.y, nx: n.x, ny: n.y, nz: n.z,
-                                                u: (Float(x) + 0.5) / Float(w), v: 1 - (Float(y) + 0.5) / Float(h))
+                                                u: (Float(x) + 0.5) / Float(w), v: 1 - (Float(y) + 0.5) / Float(h),
+                                                tx: t.x, ty: t.y, tz: t.z, bx: b.x, by: b.y, bz: b.z)
                     }
                 }
             }

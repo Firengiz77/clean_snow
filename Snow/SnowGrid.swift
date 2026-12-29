@@ -24,6 +24,8 @@ final class SnowGrid {
     private(set) var kind: [SnowKind]
     /// Kürəyin və ya sürüşən qarın toxunduğu xanalar.
     private(set) var disturbed: [Bool]
+    /// Kürəyin son keçdiyi istiqamət, ikiqat bucaqla (cos 2a, sin 2a): irəli və geri eyni izdir. Keçməyibsə sıfır.
+    private(set) var trail: [SIMD2<Float>]
     /// Maşın və divarlar: bura qar girmir.
     let blocked: [Bool]
     /// Hələ sürüşə bilən sahə.
@@ -40,6 +42,7 @@ final class SnowGrid {
         thickness = Array(repeating: 0, count: count)
         kind = Array(repeating: .fresh, count: count)
         disturbed = Array(repeating: false, count: count)
+        trail = Array(repeating: .zero, count: count)
         var mask = Array(repeating: false, count: count)
         for y in 0..<config.rows {
             for x in 0..<config.columns {
@@ -147,6 +150,10 @@ final class SnowGrid {
         disturbed[to] = true
         let a = (from % columns, from / columns), b = (to % columns, to / columns)
         activate(CellRect(minX: min(a.0, b.0), maxX: max(a.0, b.0), minY: min(a.1, b.1), maxY: max(a.1, b.1)))
+    }
+
+    func markTrail(_ i: Int, heading h: SIMD2<Float>) {
+        trail[i] = [h.x * h.x - h.y * h.y, 2 * h.x * h.y]
     }
 
     /// Çox dik yerlərdə qarı aşağı qonşuya axıdır. `wall` xanaları (tiyə) keçilməzdir.

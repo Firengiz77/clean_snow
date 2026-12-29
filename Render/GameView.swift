@@ -30,6 +30,7 @@ final class StreetARView: ARView {
     /// Gözdən baxışda maşının qarına toxunan barmaq.
     private var roofTouch: (car: Int, start: CGPoint)?
     private var pose: ViewPose?
+    private var appliedStep: Int?
     #if DEBUG
     private let demo = DemoScript()
     #endif
@@ -65,8 +66,11 @@ final class StreetARView: ARView {
     }
 
     func apply(visualStep: Int) {
+        // SwiftUI bunu tez-tez çağırır, materiallar isə yalnız addım dəyişəndə qurulur.
+        guard visualStep != appliedStep else { return }
+        appliedStep = visualStep
         street.apply(visualStep: visualStep)
-        actors.isModelled = visualStep >= 2
+        actors.visualStep = visualStep
     }
 
     func setFeedback(sound isSoundOn: Bool, haptics isHapticsOn: Bool, isActive: Bool) {

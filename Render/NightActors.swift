@@ -11,7 +11,12 @@ final class NightActors {
     private var nightID = -1
 
     /// VISUAL_STEP 2-dən sonra qar qatı maşının modelinə uyğun formadadır.
-    var isModelled = false
+    private var isModelled: Bool { visualStep >= 2 }
+    var visualStep = 0 { didSet { if visualStep != oldValue { dressRoofs() } } }
+
+    private func dressRoofs() {
+        for roof in roofs { SurfaceLibrary.dress(roof.children[1], visualStep: visualStep) }
+    }
 
     func update(from session: GameSession) {
         if nightID != session.nightID { rebuild(session) }
@@ -42,6 +47,7 @@ final class NightActors {
             root.addChild(holder)
             return holder
         }
+        dressRoofs()
         items = [:]
         for item in session.items {
             let entity = Self.model(item.kind)

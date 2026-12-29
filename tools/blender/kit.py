@@ -29,6 +29,60 @@ MATERIALS = {
 }
 
 
+# Normal map-in bir təkrarının ölçüsü, metr (u, v). Teksturalar step4.py-dən yaranır.
+TILE = {
+    "brick": (1.36, 1.28), "brick_dark": (1.36, 1.28), "snow": (0.8, 0.8), "stone": (0.9, 0.9), "plaster": (0.9, 0.9), "roof": (0.9, 0.9),
+    "glove": (0.09, 0.09), "cuff": (0.09, 0.09), "sleeve": (0.09, 0.09), "bark": (0.5, 0.5), "birch": (0.5, 0.5),
+    "needles": (0.4, 0.4), "leaves": (0.4, 0.4), "steel": (0.6, 0.6), "blade": (0.8, 0.8), "iron": (0.6, 0.6), "ice": (0.4, 0.4),
+    "paint_red": (1.6, 1.6), "paint_teal": (1.6, 1.6), "paint_amber": (1.6, 1.6),
+}
+# Naxışı hissənin uzunluğu boyunca gedənlər (taxta lifi, metalın cızığı, parça).
+ALONG = {"wood", "wood_old", "door_a", "door_b", "trim", "siding", "bark", "birch", "steel", "iron", "blade", "glove", "cuff", "sleeve"}
+
+
+def unwrap(o):
+    """Qutu proyeksiyası, vahidi metrdir: yaxın hissələrdə naxışın ölçüsü həmişə eynidir."""
+    me = o.data
+    if me.uv_layers or not me.polygons:
+        return
+    import numpy as np
+    pts = np.array([v.co[:] for v in me.vertices])
+    mid = pts.mean(axis=0)
+    _, axes = np.linalg.eigh(np.cov((pts - mid).T))
+    a = Vector(axes[:, 2]).normalized()
+    if a[max(range(3), key=lambda k: abs(a[k]))] < 0:
+        a = -a
+    b = Vector(axes[:, 1]).normalized()
+    c = a.cross(b)
+    shift = (abs(math.sin(mid @ np.array((12.9, 78.2, 37.7)))) * 7 % 1, abs(math.sin(mid @ np.array((39.3, 11.1, 83.1)))) * 7 % 1)
+    layer = me.uv_layers.new(name="st")
+    for poly in me.polygons:
+        name = me.materials[poly.material_index].name if me.materials else ""
+        tu, tv = TILE.get(name, (1.0, 1.0))
+        along = name in ALONG
+        n = poly.normal
+        if along:
+            x, y, z = n.dot(a), n.dot(b), n.dot(c)
+            # Uclarda (normal a boyunca) lif yoxdur, qalan üzlərdə u həmişə a-dır.
+            if abs(x) > max(abs(y), abs(z)):
+                fu, fv = b, c * (1 if x > 0 else -1)
+            elif abs(y) > abs(z):
+                fu, fv = a, -c * (1 if y > 0 else -1)
+            else:
+                fu, fv = a, b * (1 if z > 0 else -1)
+        elif abs(n.x) >= max(abs(n.y), abs(n.z)):
+            fu, fv = Vector((0, 1 if n.x > 0 else -1, 0)), Vector((0, 0, 1))
+        elif abs(n.y) >= abs(n.z):
+            fu, fv = Vector((-1 if n.y > 0 else 1, 0, 0)), Vector((0, 0, 1))
+        else:
+            fu, fv = Vector((1 if n.z > 0 else -1, 0, 0)), Vector((0, 1, 0))
+        # Kərpic naxışı modeldəki qabarıq kərpiclərlə üst-üstə düşür.
+        ou, ov = shift if along else ((4.75 / tu, -0.38 / tv) if name.startswith("brick") else (0, 0))
+        for li in poly.loop_indices:
+            q = me.vertices[me.loops[li].vertex_index].co
+            layer.data[li].uv = (q.dot(fu) / tu + ou, q.dot(fv) / tv + ov)
+
+
 def reset():
     bpy.ops.wm.read_factory_settings(use_empty=True)
 
@@ -156,6 +210,7 @@ def join(objects, name, smooth=40):
             index.append(slots.index(m))
         start = len(bm.faces)
         o.data.transform(o.matrix_world)
+        unwrap(o)
         bm.from_mesh(o.data)
         bm.faces.ensure_lookup_table()
         for f in bm.faces[start:]:
@@ -265,6 +320,7 @@ def triangles(o):
 
 def export(o, name):
     os.makedirs(OUT, exist_ok=True)
+    unwrap(o)
     for x in bpy.context.scene.objects:
         x.select_set(x == o)
     o.hide_render = False  # önizləmə başqa modelləri gizlədir, gizli model boş yazılır
@@ -273,7 +329,7 @@ def export(o, name):
     bpy.ops.wm.usd_export(filepath=os.path.join(OUT, name + ".usdz"), selected_objects_only=True, export_animation=False,
                           export_materials=True, generate_preview_surface=True, export_lights=False, export_cameras=False,
                           convert_orientation=True, export_global_forward_selection="NEGATIVE_Z", export_global_up_selection="Y",
-                          export_uvmaps=False, root_prim_path="/" + name, convert_world_material=False)
+                          export_uvmaps=True, root_prim_path="/" + name, convert_world_material=False)
     v = [p.co for p in o.data.vertices]
     lo = [round(min(p[k] for p in v), 3) for k in range(3)]
     hi = [round(max(p[k] for p in v), 3) for k in range(3)]

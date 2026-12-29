@@ -15,6 +15,8 @@ final class StreetScene {
     private let furnitureBoxes = Entity()
     private var flatSnow: Entity?
     private var surface: SnowSurface?
+    private var ground: GroundMaterial?
+    private var yards: [ModelEntity] = []
     private var lift: Float = 0
     let layout: StreetLayout
 
@@ -46,7 +48,8 @@ final class StreetScene {
         plane.position = [layout.bounds.center.x, 0.005, layout.bounds.center.y]
         root.addChild(plane)
         flatSnow = plane
-        if let surface = SnowSurface(grid: grid, map: map) {
+        ground = GroundMaterial(map: map)
+        if let surface = SnowSurface(grid: grid, map: map, detailed: ground) {
             root.addChild(surface.entity)
             self.surface = surface
         }
@@ -69,7 +72,8 @@ final class StreetScene {
         camera.camera.fieldOfViewInDegrees = pose.fovDegrees
     }
 
-    /// Vizual addımlar (step 4) buradan açılıb-bağlanır. 0: düz rəngli qar, 1: həqiqi hündürlük.
+    /// Vizual addımlar (step 4) buradan açılıb-bağlanır.
+    /// 0 düz rəngli qar, 1 həqiqi hündürlük, 2 modellər, 3 küçənin əşyaları, 4 normal map.
     func apply(visualStep: Int) {
         let isRaised = visualStep >= 1 && surface != nil
         surface?.entity.isEnabled = isRaised
@@ -80,6 +84,9 @@ final class StreetScene {
         shovel.apply(isModelled: isModelled)
         props.isEnabled = visualStep >= 3
         furnitureBoxes.isEnabled = visualStep < 3
+        surface?.apply(visualStep: visualStep)
+        for yard in yards { yard.model?.materials = [ground?.yard(visualStep: visualStep) ?? Self.yardPlain] }
+        for part in [models, props, shovel.root] { SurfaceLibrary.dress(part, visualStep: visualStep) }
     }
 
     static func box(_ size: SIMD3<Float>, _ color: UIColor, at position: SIMD3<Float>, corner: Float = 0) -> ModelEntity {
@@ -91,8 +98,11 @@ final class StreetScene {
         return entity
     }
 
-    private func slab(_ r: GroundRect, _ color: UIColor, top: Float) {
-        root.addChild(Self.box([r.size.x, 0.2, r.size.y], color, at: [r.center.x, top - 0.1, r.center.y]))
+    @discardableResult
+    private func slab(_ r: GroundRect, _ color: UIColor, top: Float) -> ModelEntity {
+        let entity = Self.box([r.size.x, 0.2, r.size.y], color, at: [r.center.x, top - 0.1, r.center.y])
+        root.addChild(entity)
+        return entity
     }
 
     private func buildLights() {
@@ -198,17 +208,19 @@ final class StreetScene {
         for z in Self.lampRows { addModel(.lamp, x: b.maxX + 0.25, z: z) }
     }
 
+    static let yardColor = UIColor(red: 0.42, green: 0.5, blue: 0.64, alpha: 1)
+    private static let yardPlain = SimpleMaterial(color: yardColor, roughness: 0.9, isMetallic: false)
+
     private static let lampRows: [Float] = [-10.5, -3.5, 3.5, 10.5]
 
     /// Göz səviyyəsindən küçənin ardı boş qalmasın: uzaq yer, evlər və fənərlər.
     private func buildSurroundings() {
         let b = layout.bounds
-        let snow = UIColor(red: 0.42, green: 0.5, blue: 0.64, alpha: 1)
         // Küçənin özünü örtməyən dörd zolaq.
-        slab(GroundRect(minX: -40, maxX: b.minX, minZ: -50, maxZ: 50), snow, top: 0.08)
-        slab(GroundRect(minX: b.maxX, maxX: 40, minZ: -50, maxZ: 50), snow, top: 0.08)
-        slab(GroundRect(minX: b.minX, maxX: b.maxX, minZ: -50, maxZ: b.minZ), snow, top: 0.08)
-        slab(GroundRect(minX: b.minX, maxX: b.maxX, minZ: b.maxZ, maxZ: 50), snow, top: 0.08)
+        yards = [
+            GroundRect(minX: -40, maxX: b.minX, minZ: -50, maxZ: 50), GroundRect(minX: b.maxX, maxX: 40, minZ: -50, maxZ: 50),
+            GroundRect(minX: b.minX, maxX: b.maxX, minZ: -50, maxZ: b.minZ), GroundRect(minX: b.minX, maxX: b.maxX, minZ: b.maxZ, maxZ: 50),
+        ].map { slab($0, Self.yardColor, top: 0.08) }
 
         let glow = UnlitMaterial(color: UIColor(red: 1, green: 0.76, blue: 0.4, alpha: 1))
         func house(_ c: SIMD2<Float>, _ size: SIMD3<Float>, _ shade: CGFloat, facing: SIMD2<Float>) {

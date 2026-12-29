@@ -1,77 +1,71 @@
 import Metal
 import RealityKit
 
-/// Qalınlığı düz səthdə rənglə göstərir. Rənglər CPU-da hesablanır, Metal ilə teksturaya köçürülür.
+/// Qarın vəziyyətini teksturalara yazır: hazır rəng və şeyder üçün xam məlumat.
 @MainActor
 final class SnowColorMap {
-    let texture: TextureResource
-    private let lowLevel: LowLevelTexture
-    private let queue: MTLCommandQueue
-    private let buffers: [MTLBuffer]
-    private var next = 0
-    private var pixels: [SIMD4<UInt8>]
-    private let ground: [SIMD3<Float>]
+    /// Qalınlığı göstərən hazır rəng (VISUAL_STEP 0-4).
+    var texture: TextureResource { colors.texture }
+    /// R qalınlıq (0...`fullThickness`), G növ (təzə 0, bərk 0.5, buz 1), BA kürəyin istiqaməti.
+    var state: TextureResource { states.texture }
+    /// Qarın altındakı yerin rəngi, A qar tökülən yerdir. Dəyişmir.
+    var ground: TextureResource { grounds.texture }
+
+    static let fullThickness: Float = 0.25
+
+    private let colors: GridTexture
+    private let states: GridTexture
+    private let grounds: GridTexture
+    private let groundColor: [SIMD3<Float>]
     /// Qar tökülən yerlər yaşıla çalır ki, oyunçu hara itələyəcəyini görsün.
     private let isDump: [Bool]
     private let columns: Int
-    private let rows: Int
 
     init?(grid: SnowGrid, layout: StreetLayout) {
-        columns = grid.columns
-        rows = grid.rows
-        let length = columns * rows * 4
-        guard let device = MTLCreateSystemDefaultDevice(), let queue = device.makeCommandQueue(),
-              let low = try? LowLevelTexture(descriptor: .init(
-                  pixelFormat: .rgba8Unorm_srgb, width: grid.columns, height: grid.rows, textureUsage: [.shaderRead])),
-              let texture = try? TextureResource(from: low) else { return nil }
-        self.queue = queue
-        lowLevel = low
-        self.texture = texture
-        // GPU əvvəlki kadrı oxuyarkən üstünə yazmamaq üçün üç bufer növbə ilə işlənir.
-        buffers = (0..<3).compactMap { _ in device.makeBuffer(length: length, options: .storageModeShared) }
-        guard buffers.count == 3 else { return nil }
-
-        var ground: [SIMD3<Float>] = []
-        ground.reserveCapacity(columns * rows)
-        for y in 0..<rows {
-            for x in 0..<columns {
-                let p = grid.center(x, y)
-                if layout.road.contains(p) { ground.append([38, 40, 46]) }
-                else if layout.sidewalk.contains(p) { ground.append([84, 86, 94]) }
-                else if layout.dumps.contains(where: { $0.contains(p) }) { ground.append([28, 66, 62]) }
-                else { ground.append([48, 52, 60]) }
-            }
+        let w = grid.columns, h = grid.rows
+        guard let queue = MTLCreateSystemDefaultDevice()?.makeCommandQueue(),
+              let colors = GridTexture(columns: w, rows: h, format: .rgba8Unorm_srgb, queue: queue),
+              let states = GridTexture(columns: w, rows: h, format: .rgba8Unorm, queue: queue),
+              let grounds = GridTexture(columns: w, rows: h, format: .rgba8Unorm_srgb, queue: queue) else { return nil }
+        self.colors = colors
+        self.states = states
+        self.grounds = grounds
+        columns = w
+        let points = (0..<(w * h)).map { grid.center($0 % w, $0 / w) }
+        let isDump = points.map { p in layout.dumps.contains { $0.contains(p) } }
+        self.isDump = isDump
+        groundColor = zip(points, isDump).map { p, dump in
+            if layout.road.contains(p) { return [38, 40, 46] }
+            if layout.sidewalk.contains(p) { return [84, 86, 94] }
+            return dump ? [28, 66, 62] : [48, 52, 60]
         }
-        self.ground = ground
-        pixels = Array(repeating: .zero, count: columns * rows)
-        isDump = (0..<(columns * rows)).map { i in
-            layout.dumps.contains { $0.contains(grid.center(i % grid.columns, i / grid.columns)) }
+        for (i, c) in groundColor.enumerated() {
+            grounds.pixels[i] = SIMD4(UInt8(c.x), UInt8(c.y), UInt8(c.z), isDump[i] ? 255 : 0)
         }
-        update(from: grid, rect: CellRect(minX: 0, maxX: columns - 1, minY: 0, maxY: rows - 1))
+        grounds.upload()
+        update(from: grid, rect: CellRect(minX: 0, maxX: w - 1, minY: 0, maxY: h - 1))
     }
 
-    /// Rəng yalnız dəyişən hissədə yenidən hesablanır.
+    /// Yalnız dəyişən hissə yenidən hesablanır.
     func update(from grid: SnowGrid, rect: CellRect) {
         guard let r = grid.clamped(rect) else { return }
-        let buffer = buffers[next]
-        next = (next + 1) % buffers.count
         for y in r.minY...r.maxY {
             for i in (y * columns + r.minX)...(y * columns + r.maxX) {
-                var c = Self.color(thickness: grid.thickness[i], kind: grid.disturbed[i] ? .fresh : grid.kind[i], ground: ground[i])
+                let kind = grid.disturbed[i] ? SnowKind.fresh : grid.kind[i]
+                var c = Self.color(thickness: grid.thickness[i], kind: kind, ground: groundColor[i])
                 if isDump[i] { c *= [0.80, 1.0, 0.90] }
-                pixels[i] = SIMD4<UInt8>(UInt8(c.x), UInt8(c.y), UInt8(c.z), 255)
+                colors.pixels[i] = SIMD4<UInt8>(UInt8(c.x), UInt8(c.y), UInt8(c.z), 255)
+                states.pixels[i] = Self.state(thickness: grid.thickness[i], kind: kind, trail: grid.trail[i])
             }
         }
-        pixels.withUnsafeBytes { buffer.contents().copyMemory(from: $0.baseAddress!, byteCount: $0.count) }
-        guard let commands = queue.makeCommandBuffer() else { return }
-        let target = lowLevel.replace(using: commands)
-        if let blit = commands.makeBlitCommandEncoder() {
-            blit.copy(from: buffer, sourceOffset: 0, sourceBytesPerRow: columns * 4, sourceBytesPerImage: columns * rows * 4,
-                      sourceSize: MTLSize(width: columns, height: rows, depth: 1),
-                      to: target, destinationSlice: 0, destinationLevel: 0, destinationOrigin: MTLOrigin())
-            blit.endEncoding()
-        }
-        commands.commit()
+        colors.upload()
+        states.upload()
+    }
+
+    static func state(thickness h: Float, kind: SnowKind, trail: SIMD2<Float>) -> SIMD4<UInt8> {
+        let direction = (trail * 0.5 + 0.5) * 255
+        return SIMD4(UInt8(min(h / fullThickness, 1) * 255), kind == .fresh ? 0 : kind == .hard ? 128 : 255,
+                     UInt8(direction.x.rounded()), UInt8(direction.y.rounded()))
     }
 
     /// Nazik qar yeri göstərir, orta qar açıq mavi, hündür yığın ağ olur.
