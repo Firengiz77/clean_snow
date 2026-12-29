@@ -8,6 +8,10 @@ private final class SoundParameters: Sendable {
     private let pitch = Atomic<UInt32>(Float(1).bitPattern), strike = Atomic<UInt32>(0), motor = Atomic<UInt32>(0), storm = Atomic<UInt32>(0)
     private let on = Atomic<Bool>(false)
     private let thud = Atomic<Bool>(false)
+    private let settle = Atomic<UInt32>(0)
+
+    func requestSettle(_ amount: Float) { settle.store(amount.bitPattern, ordering: .relaxed) }
+    func takeSettle() -> Float { Float(bitPattern: settle.exchange(0, ordering: .relaxed)) }
 
     func requestThud() { thud.store(true, ordering: .relaxed) }
     func takeThud() -> Bool { thud.exchange(false, ordering: .relaxed) }
@@ -72,6 +76,9 @@ final class SoundEngine {
 
     func thud() { parameters.requestThud() }
 
+    /// Yüklü kürək qalxdı: yığın yumşaq çökür.
+    func settle(_ load: Float) { parameters.requestSettle(load) }
+
     /// Tətbiq yenidən aktiv olanda da çağırılır: zəngin bitmə bildirişi bəzən gəlmir.
     func resume() {
         guard wantsSound, !isRunning else { return }
@@ -118,7 +125,7 @@ final class SoundEngine {
         let engine = AVAudioEngine()
         let hardwareRate = engine.outputNode.outputFormat(forBus: 0).sampleRate
         let rate = hardwareRate > 0 ? hardwareRate : 48_000
-        if let format = AVAudioFormat(standardFormatWithSampleRate: rate, channels: 1) {
+        if let format = AVAudioFormat(standardFormatWithSampleRate: rate, channels: 2) {
             let node = Self.makeNode(format: format, parameters: parameters)
             engine.attach(node)
             engine.connect(node, to: engine.mainMixerNode, format: format)
@@ -132,9 +139,13 @@ final class SoundEngine {
         var synth = SnowSynth(sampleRate: format.sampleRate, seed: UInt32.random(in: 1...UInt32.max))
         return AVAudioSourceNode(format: format) { _, _, _, list in
             if parameters.takeThud() { synth.thud() }
-            for buffer in UnsafeMutableAudioBufferListPointer(list) {
-                synth.render(into: UnsafeMutableBufferPointer<Float>(buffer), feel: parameters.feel, isOn: parameters.isOn)
-            }
+            let settled = parameters.takeSettle()
+            if settled > 0 { synth.settle(settled) }
+            // Standart format kanalları ayrı saxlayır: sol və sağ.
+            let buffers = UnsafeMutableAudioBufferListPointer(list)
+            guard buffers.count == 2 else { return kAudio_ParamError }
+            synth.render(left: UnsafeMutableBufferPointer<Float>(buffers[0]), right: UnsafeMutableBufferPointer<Float>(buffers[1]),
+                         feel: parameters.feel, isOn: parameters.isOn)
             return noErr
         }
     }

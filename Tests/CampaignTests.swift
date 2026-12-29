@@ -351,9 +351,9 @@ struct ToolTests {
     /// Hər alətin öz səsi var: güc spektri başqa-başqadır.
     @Test func everyToolSoundsDifferent() {
         func render(_ tool: Tool, speed: Float = 2.5) -> [Float] {
-            var synth = SnowSynth(sampleRate: 48_000), out = [Float](repeating: 0, count: 96_000)
+            var synth = SnowSynth(sampleRate: 48_000), out = [Float](repeating: 0, count: 96_000), other = out
             let feel = ShovelFeel(ShovelContact(speed: speed, load: 0.15, fresh: 0.01, thrown: tool == .blower ? 0.004 : 0), tool: tool, isDown: true, storm: 0)
-            out.withUnsafeMutableBufferPointer { synth.render(into: $0, feel: feel, isOn: true) }
+            out.withUnsafeMutableBufferPointer { l in other.withUnsafeMutableBufferPointer { synth.render(left: l, right: $0, feel: feel, isOn: true) } }
             return Array(out.suffix(72_000))
         }
         func crossings(_ x: [Float]) -> Float { Float(zip(x, x.dropFirst()).count { $0 * $1 < 0 }) / Float(x.count) }
@@ -364,11 +364,14 @@ struct ToolTests {
         #expect(crossings(blower) < crossings(shovel) * 0.7)
         // Qarüfürən dayananda da işləyir, kürək susur.
         #expect(rms(render(.blower, speed: 0)) > rms(render(.shovel, speed: 0)) * 3)
-        // Zərbələr: səsin gücü kürəkdəkindən kəskin dəyişir.
-        func swing(_ x: [Float]) -> Float {
-            let e = stride(from: 0, to: x.count - 480, by: 480).map { rms(Array(x[$0..<$0 + 480])) }, mean = e.reduce(0, +) / Float(e.count)
-            return (e.max() ?? 0) / mean
+        // Buz qıranın metal zərbəsi 2350 Hz ətrafında cingildəyir, kürəkdə bu ton yoxdur.
+        func ring(_ x: [Float]) -> Float {
+            stride(from: Float(2230), through: 2470, by: 8).reduce(0) { sum, hz in
+                var c = SIMD2<Float>.zero
+                for (i, v) in x.enumerated() { let a = 2 * Float.pi * (hz * Float(i) / 48_000).truncatingRemainder(dividingBy: 1); c += SIMD2(cos(a), sin(a)) * v }
+                return sum + (c * c).sum()
+            } / x.reduce(0) { $0 + $1 * $1 }
         }
-        #expect(swing(breaker) > swing(shovel))
+        #expect(ring(breaker) > ring(shovel) * 2)
     }
 }

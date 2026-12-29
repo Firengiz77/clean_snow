@@ -42,6 +42,8 @@ final class StreetARView: ARView {
     private var eyeBlend: Float = 0
     private var stride: Float = 0
     private var bobAmount: Float = 0
+    /// Əvvəlki kadrda kürəyin yükü, 0 qalxıbsa.
+    private var carried: Float = 0
 
     init(game: GameSession) {
         self.game = game
@@ -122,6 +124,8 @@ final class StreetARView: ARView {
         let feel = isPlaying ? ShovelFeel(shovel.contact, tool: game.tool, isDown: shovel.isDown, storm: game.plan.wind) : ShovelFeel()
         sound.update(feel)
         haptics.update(feel, dt: dt)
+        if isPlaying, !shovel.isDown, carried > 0.12 { sound.settle(carried) }
+        carried = isPlaying && shovel.isDown ? feel.load : 0
         if game.didRoofLand {
             sound.thud()
             haptics.tap(intensity: 0.9, sharpness: 0.1)

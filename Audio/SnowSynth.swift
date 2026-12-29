@@ -2,6 +2,10 @@ import Foundation
 
 /// Səsi nümunə-nümunə kodla yaradır. AVFoundation-dan asılı deyil, ona görə test olunur.
 /// Yalnız səs axınından çağırılır: yaddaş ayırmır, kilid işlətmir.
+///
+/// Qarın səsi davamlı küy deyil (küy şırıltı kimi eşidilir): bir-birinin ardınca əzilən dənələrdən qurulur.
+/// Qar tiyənin qabağında yığılır, dözmür və xırtlayır, ona görə dənələr ritmli dalğalarla (`press`) gəlir.
+/// Hər dənə stereo səhnədə öz yerindədir, qulaqcıqda səs lap yaxından gəlir.
 struct SnowSynth {
     /// İkinci dərəcəli rezonans süzgəci (state variable, zolaq çıxışı).
     private struct Band {
@@ -14,20 +18,33 @@ struct SnowSynth {
         }
     }
 
+    /// Əzilən bir qar dənəsi və ya buz çatı: öz tonu və yeri olan qısa, yumşaq başlayan küy.
+    private struct Grain {
+        var env: Float = 0, rise: Float = 0
+        var decay: Float = 0, riseDecay: Float = 0
+        var f: Float = 0.1, q: Float = 1
+        var left: Float = 0, right: Float = 0
+        var filter = Band()
+    }
+
     private let rate: Float
     private var seed: UInt32
     private var feel = ShovelFeel()
     private var gain: Float = 0
     private var masterGain: Float = 0
 
-    private var hiss = Band(), body = Band(), crunch = Band(), iceA = Band(), iceB = Band(), thump = Band(), wind = Band(), gust = Band()
-    private var flutter: Float = 1, flutterGoal: Float = 1, flutterLeft = 0
-    private var grain: Float = 0, grainDecay: Float = 0.99, grainTone: Float = 0.1
-    private var crack: Float = 0, crackDecay: Float = 0.99, crackTone: Float = 0.5
+    private var grains = [Grain](repeating: Grain(), count: 20)
+    private var nextGrain = 0
+    /// Qarın sıxılıb qırılması: hər dalğa bir "xırt"dır.
+    private var press: Float = 0, pressHit: Float = 0, pressLeft = 0
+    private var bedLeft = Band(), bedRight = Band(), deep = Band(), thump = Band(), wind = Band(), gust = Band()
     private var breakOff: Float = 0
+    /// Kürəyin səsindən iti tezlikləri götürən iki pilləli süzgəc.
+    private var soft: (Float, Float, Float, Float) = (0, 0, 0, 0)
     private var windLevel: Float = 0.5, windGoal: Float = 0.5, windTone: Float = 0.04, windToneGoal: Float = 0.04, windLeft = 0
 
-    private var fallen: Float = 0, fallBand = Band(), fallHiss = Band()
+    private var fallen: Float = 0, fallBand = Band(), fallSoft = Band()
+    private var dropped: Float = 0, dropBand = Band()
 
     private var strikeLeft = 0, strikeRing: Float = 0, strikeLow: Float = 0, strikePhase: (Float, Float) = (0, 0), strikeTone: Float = 1
     private var motor: Float = 0, motorPhase: Float = 0, motorSpeed: Float = 0, motorWobble: Float = 0, blow = Band()
@@ -35,6 +52,9 @@ struct SnowSynth {
 
     /// Maşından düşən qarın boğuq səsi.
     mutating func thud() { fallen = 1 }
+
+    /// Kürək qalxanda yığının yumşaq çökməsi. `amount` yükdür, 0...1.
+    mutating func settle(_ amount: Float) { dropped = max(dropped, min(max(amount, 0), 1)) }
 
     init(sampleRate: Double, seed: UInt32 = 0x1234_5678) {
         rate = Float(sampleRate)
@@ -51,63 +71,101 @@ struct SnowSynth {
 
     private func tone(_ hz: Float) -> Float { 2 * sin(.pi * min(hz, rate / 6.5) / rate) }
 
-    mutating func render(into out: UnsafeMutableBufferPointer<Float>, feel goal: ShovelFeel, isOn: Bool) {
+    /// `length` dənənin sönmə vaxtıdır, saniyə. `level` çıxışdakı gücü süzgəcin enindən asılı olmur.
+    private mutating func crush(_ hz: Float, q: Float, length: Float, level: Float) {
+        let f = tone(hz), pan = 0.5 + (random() - 0.5) * 0.8
+        var g = Grain()
+        g.env = 1
+        g.rise = 1
+        g.decay = exp(-1 / (rate * length))
+        // Yumşaq başlanğıc: şıqqıltı yox, xırtıltı.
+        g.riseDecay = exp(-1 / (rate * min(length * 0.25, 0.0015)))
+        g.f = f
+        g.q = q
+        let power = level * (q / f).squareRoot()
+        g.left = power * (1 - pan).squareRoot()
+        g.right = power * pan.squareRoot()
+        grains[nextGrain] = g
+        nextGrain = (nextGrain + 1) % grains.count
+    }
+
+    /// Stereo səs. İki bufer eyni uzunluqdadır.
+    mutating func render(left outLeft: UnsafeMutableBufferPointer<Float>, right outRight: UnsafeMutableBufferPointer<Float>, feel goal: ShovelFeel, isOn: Bool) {
         // Parametrlər sıçramır: hərəkət tez güclənir, dayananda yumşaq sönür.
         let glide = 1 - exp(-1 / (0.05 * rate))
         let attack = 1 - exp(-1 / (0.03 * rate)), release = 1 - exp(-1 / (0.16 * rate))
         let masterRate = 1 - exp(-1 / (0.08 * rate))
         let goalGain = goal.intensity
 
-        // Yük artdıqca ton qalınlaşır, sürət artdıqca nazikləşir.
-        let pitch = (0.75 + 0.6 * goal.speed) * (1 - 0.35 * goal.load) * goal.pitch
-        let hissF = tone(3400 * pitch), bodyF = tone(900 * pitch)
-        let iceF1 = tone(3100), iceF2 = tone(4700), fallF = tone(110), fallHissF = tone(1400), thumpF = tone(130)
-        // Saniyədə neçə dənə / çat: sürətlə artır, vaxtı təsadüfidir.
-        let grainChance = (12 + 60 * goal.speed) / rate
-        let crackChance = (3 + 16 * goal.speed) / rate
+        // Yük artdıqca ton qalınlaşır, sürət artdıqca bir az nazikləşir.
+        let pitch = (0.85 + 0.3 * goal.speed) * (1 - 0.35 * goal.load) * goal.pitch
+        let bedF = tone(430 * pitch), deepF = tone(150 * pitch), thumpF = tone(120)
+        let fallF = tone(95), fallSoftF = tone(420), dropF = tone(210)
+        // Saniyədə neçə xırtıltı dalğası, dalğanın içində neçə dənə: hamısı sürətlə artır, vaxtı təsadüfidir.
+        let pressGap = rate / (2.6 + 5.4 * goal.speed)
+        let pressRise = 1 - exp(-1 / (0.007 * rate)), pressFade = exp(-1 / ((0.085 - 0.035 * goal.speed) * rate))
+        let freshChance = (24 + 130 * goal.speed) / rate
+        let hardChance = (12 + 60 * goal.speed) / rate
+        let iceChance = (3 + 14 * goal.speed) / rate
+        let smooth = 1 - exp(-2 * Float.pi * 6200 * goal.pitch.squareRoot() / rate)
 
-        let strikeFade = exp(-1 / (0.045 * rate)), lowFade = exp(-1 / (0.03 * rate)), blowF = tone(1900), turn = 2 * Float.pi / rate
+        let strikeFade = exp(-1 / (0.045 * rate)), lowFade = exp(-1 / (0.03 * rate)), blowF = tone(900), turn = 2 * Float.pi / rate
 
-        for i in out.indices {
+        for i in outLeft.indices {
             feel.fresh += (goal.fresh - feel.fresh) * glide
             feel.hard += (goal.hard - feel.hard) * glide
             feel.ice += (goal.ice - feel.ice) * glide
             gain += (goalGain - gain) * (goalGain > gain ? attack : release)
             masterGain += ((isOn ? 1 : 0) - masterGain) * masterRate
 
-            let noise = random() * 2 - 1
+            let noise = random() * 2 - 1, other = random() * 2 - 1
 
-            // Təzə qar: fışıltı, gücü təsadüfi dalğalanır.
-            if flutterLeft <= 0 {
-                flutterGoal = 0.55 + 0.6 * random()
-                flutterLeft = Int(rate * (0.015 + 0.09 * random()))
+            // Qar sıxılır və xırtlayır: aralıqlar və güc hər dəfə fərqlidir.
+            if pressLeft <= 0 {
+                pressHit = 0.55 + 0.45 * random()
+                pressLeft = Int(pressGap * (0.6 + 0.8 * random()))
             }
-            flutterLeft -= 1
-            flutter += (flutterGoal - flutter) * 0.0025
-            let freshOut = (hiss.next(noise, f: hissF, q: 1.1) * 0.30 + body.next(noise, f: bodyF, q: 1.2) * 0.42) * flutter
+            pressLeft -= 1
+            pressHit *= pressFade
+            press += (pressHit - press) * pressRise
 
-            // Bərk qar: xırt-xırt, qısa dənələr.
-            if feel.hard > 0.02, random() < grainChance {
-                grain = 0.5 + 0.5 * random()
-                grainDecay = exp(-1 / (rate * (0.006 + 0.022 * random())))
-                grainTone = tone(480 + 1100 * random())
+            // Dənələr dalğanın üstündə sıxlaşır, arada seyrəlir.
+            if gain > 0.004 {
+                let crowd = 0.12 + 1.6 * press
+                if random() < freshChance * crowd * feel.fresh {
+                    let r = random(), size = random()
+                    crush(380 * pitch * exp2(2.5 * r), q: 0.75, length: 0.004 + 0.010 * size, level: (0.17 + 0.80 * size * size) * feel.fresh)
+                }
+                if feel.hard > 0.02, random() < hardChance * crowd {
+                    let r = random(), size = random()
+                    crush(560 * goal.pitch * exp2(2.1 * r), q: 0.5, length: 0.005 + 0.016 * size, level: (0.38 + 1.1 * size * size) * feel.hard)
+                }
+                if feel.ice > 0.02, random() < iceChance {
+                    let r = random(), size = random()
+                    // Buz: şüşə kimi qısa, amma qulağı deşməyən çat, bəzən alçaq səslə qopma.
+                    crush(1100 * exp2(1.3 * r), q: 0.13, length: 0.004 + 0.009 * size, level: (0.7 + 1.2 * size) * feel.ice)
+                    if random() < 0.25 { breakOff = 0.5 + 0.5 * size }
+                }
             }
-            grain *= grainDecay
-            let hardOut = crunch.next(noise * grain, f: grainTone, q: 0.45) * 1.5
+            var left: Float = 0, right: Float = 0
+            for k in grains.indices where grains[k].env > 0.0008 {
+                let x = grains[k].filter.next(noise * (grains[k].env - grains[k].rise), f: grains[k].f, q: grains[k].q)
+                grains[k].env *= grains[k].decay
+                grains[k].rise *= grains[k].riseDecay
+                left += x * grains[k].left
+                right += x * grains[k].right
+            }
 
-            // Buz: iti çat, bəzən alçaq səslə qopma.
-            if feel.ice > 0.02, random() < crackChance {
-                crack = 0.4 + 0.6 * random()
-                crackDecay = exp(-1 / (rate * (0.002 + 0.006 * random())))
-                crackTone = 0.7 + 0.5 * random()
-                if random() < 0.22 { breakOff = 1 }
-            }
-            crack *= crackDecay
+            // Dənələrin altında yumşaq, qalın itələmə. Eni üçün hər qulaqda öz küyü var.
             breakOff *= 0.9992
-            let snap = noise * crack
-            let iceOut = iceA.next(snap, f: iceF1 * crackTone, q: 0.09) * 0.55
-                + iceB.next(snap, f: iceF2 * crackTone * 0.8, q: 0.07) * 0.4
-                + thump.next(noise * breakOff, f: thumpF, q: 0.3) * 1.6
+            let swell = (0.22 + 0.95 * press) * (0.35 * feel.ice + 0.7 * feel.hard + feel.fresh)
+            let low = deep.next(noise, f: deepF, q: 0.8) * 0.75 * swell + thump.next(noise * breakOff, f: thumpF, q: 0.3) * 1.5 * feel.ice
+            left = (left + bedLeft.next(noise, f: bedF, q: 1.1) * 0.55 * swell + low) * gain
+            right = (right + bedRight.next(other, f: bedF, q: 1.1) * 0.55 * swell + low) * gain
+            soft.0 += (left - soft.0) * smooth
+            soft.1 += (soft.0 - soft.1) * smooth
+            soft.2 += (right - soft.2) * smooth
+            soft.3 += (soft.2 - soft.3) * smooth
 
             // Sakit gecə küləyi.
             if windLeft <= 0 {
@@ -120,9 +178,10 @@ struct SnowSynth {
             windTone += (windToneGoal - windTone) * 0.00002
             let air = wind.next(noise, f: windTone, q: 0.35) + gust.next(noise, f: windTone * 2.1, q: 0.5) * 0.25
 
-            let shovel = (freshOut * feel.fresh + hardOut * feel.hard + iceOut * feel.ice) * gain
             fallen *= 0.99985
-            let drop = (fallBand.next(noise, f: fallF, q: 0.4) * 2.2 + fallHiss.next(noise, f: fallHissF, q: 1.2) * 0.25) * fallen * fallen
+            dropped *= 0.99991
+            let drop = (fallBand.next(noise, f: fallF, q: 0.4) * 2.2 + fallSoft.next(other, f: fallSoftF, q: 1.2) * 0.4) * fallen * fallen
+                + dropBand.next(noise, f: dropF, q: 0.9) * 0.9 * dropped * dropped
 
             // Buz qıran: bərabər ritmə yaxın metal zərbə, hərəsinin tonu bir az fərqli.
             var chop: Float = 0
@@ -156,8 +215,10 @@ struct SnowSynth {
             storm += (goal.storm - storm) * masterRate * 0.2
             let gale = storm > 0.001 ? howl.next(noise, f: windTone * 1.6, q: 0.22) * windLevel * 0.16 * storm : 0
 
-            let mixed = (shovel * 0.9 + drop + chop + engine * 0.42 + air * windLevel * (0.055 + 0.06 * storm) + gale) * masterGain
-            out[i] = mixed / (1 + abs(mixed))  // yumşaq məhdudlaşdırma
+            let common = drop + chop + engine * 0.42 + air * windLevel * (0.055 + 0.06 * storm) + gale
+            let l = (soft.1 * 0.9 + common) * masterGain, r = (soft.3 * 0.9 + common) * masterGain
+            outLeft[i] = l / (1 + abs(l))  // yumşaq məhdudlaşdırma
+            outRight[i] = r / (1 + abs(r))
         }
     }
 }

@@ -12,13 +12,28 @@ struct SoundTests {
     }
 
     private func render(_ synth: inout SnowSynth, _ f: ShovelFeel, seconds: Double, isOn: Bool = true) -> [Float] {
-        var out = [Float](repeating: 0, count: Int(seconds * rate))
-        for start in stride(from: 0, to: out.count, by: 512) {
-            out.withUnsafeMutableBufferPointer {
-                synth.render(into: UnsafeMutableBufferPointer(rebasing: $0[start..<min(start + 512, $0.count)]), feel: f, isOn: isOn)
+        renderStereo(&synth, f, seconds: seconds, isOn: isOn).left
+    }
+
+    private func renderStereo(_ synth: inout SnowSynth, _ f: ShovelFeel, seconds: Double, isOn: Bool = true) -> (left: [Float], right: [Float]) {
+        var left = [Float](repeating: 0, count: Int(seconds * rate)), right = left
+        for start in stride(from: 0, to: left.count, by: 512) {
+            left.withUnsafeMutableBufferPointer { l in
+                right.withUnsafeMutableBufferPointer { r in
+                    let part = start..<min(start + 512, l.count)
+                    synth.render(left: UnsafeMutableBufferPointer(rebasing: l[part]), right: UnsafeMutableBufferPointer(rebasing: r[part]), feel: f, isOn: isOn)
+                }
             }
         }
-        return out
+        return (left, right)
+    }
+
+    /// 3 kHz-dən yuxarı enerjinin payı: şırıltının ölçüsü.
+    private func hissShare(_ x: [Float]) -> Float {
+        let k = 1 - exp(-2 * Float.pi * 3000 / Float(rate))
+        var a: Float = 0, b: Float = 0
+        let high = x.map { v -> Float in a += (v - a) * k; b += (a - b) * k; return v - b }
+        return pow(rms(high) / rms(x), 2)
     }
 
     private func rms<C: Collection>(_ x: C) -> Float where C.Element == Float {
@@ -63,6 +78,38 @@ struct SoundTests {
         #expect(rms(tail[0..<1200]) > full * 0.4)       // qəfil kəsilmir
         #expect(rms(tail.suffix(24_000)) < full * 0.3)   // sonda yalnız külək qalır
         #expect(rms(tail.suffix(24_000)) > 0.0005)
+    }
+
+    /// Qar şırıldamır: enerji aşağı və orta tezlikdədir, səs dalğa-dalğa xırtlayır.
+    @Test func freshSnowCrunchesInsteadOfHissing() {
+        var s = SnowSynth(sampleRate: rate)
+        let x = Array(render(&s, feel(speed: 0.8, fresh: 1), seconds: 4).suffix(144_000))
+        let white = (0..<48_000).map { _ in Float.random(in: -1...1) }
+        #expect(hissShare(white) > 0.7)
+        #expect(hissShare(x) < 0.4)
+        let env = stride(from: 0, to: x.count, by: 480).map { rms(x[$0..<$0 + 480]) }
+        let mean = env.reduce(0, +) / Float(env.count)
+        let spread = (env.reduce(0) { $0 + ($1 - mean) * ($1 - mean) } / Float(env.count)).squareRoot()
+        #expect(spread / mean > 0.35)
+    }
+
+    /// Dənələr səhnəyə yayılır, amma ortada qalan mono dinamikdə də itmir.
+    @Test func soundIsWide() {
+        var s = SnowSynth(sampleRate: rate)
+        let x = renderStereo(&s, feel(speed: 0.8, fresh: 1), seconds: 3)
+        let side = zip(x.left, x.right).map { ($0 - $1) / 2 }, middle = zip(x.left, x.right).map { ($0 + $1) / 2 }
+        #expect(rms(side) > rms(middle) * 0.15)
+        #expect(rms(middle) > rms(side))
+    }
+
+    @Test func liftedLoadSettlesSoftly() {
+        var s = SnowSynth(sampleRate: rate), quiet = SnowSynth(sampleRate: rate)
+        _ = render(&s, ShovelFeel(), seconds: 0.5)
+        _ = render(&quiet, ShovelFeel(), seconds: 0.5)
+        s.settle(1)
+        let drop = render(&s, ShovelFeel(), seconds: 2), wind = render(&quiet, ShovelFeel(), seconds: 2)
+        #expect(rms(drop.prefix(24_000)) > rms(wind.prefix(24_000)) * 2)
+        #expect(rms(drop.suffix(12_000)) < rms(wind.suffix(12_000)) * 1.5)
     }
 
     @Test func mutedIsSilent() {
