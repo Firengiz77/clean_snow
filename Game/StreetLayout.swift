@@ -37,6 +37,18 @@ struct StreetLayout: Sendable {
     /// Səhər adamların haradan hara getdiyi.
     var walks: [(from: SIMD2<Float>, to: SIMD2<Float>)]
 
+    /// Maşınların künclərinin yumruluğu: toqquşma modelin siluetinə uyğundur.
+    static let carCorner: Float = 0.28
+
+    /// Kürəyin və qarın girə bilmədiyi yer.
+    func isBlocked(_ p: SIMD2<Float>) -> Bool {
+        houses.contains { $0.contains(p) } || cars.contains { car in
+            guard car.contains(p) else { return false }
+            let q = abs(p - car.center) - (car.size / 2 - Self.carCorner)
+            return q.x <= 0 || q.y <= 0 || length(q) < Self.carCorner
+        }
+    }
+
     func snowKind(at p: SIMD2<Float>) -> SnowKind {
         if icePatches.contains(where: { $0.contains(p) }) { return .ice }
         if tyreTracks.contains(where: { $0.contains(p) }) { return .hard }

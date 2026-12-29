@@ -7,6 +7,9 @@ final class StreetScene {
     let root = AnchorEntity(world: .zero)
     let camera = PerspectiveCamera()
     let shovel: ShovelModel
+    /// VISUAL_STEP 0-1: kutular, 2-dən sonra Blender modelləri.
+    private let boxes = Entity()
+    private let models = Entity()
     private var flatSnow: Entity?
     private var surface: SnowSurface?
     private var lift: Float = 0
@@ -18,12 +21,15 @@ final class StreetScene {
         camera.camera.fieldOfViewInDegrees = CameraRig.fovDegrees
         camera.camera.fieldOfViewOrientation = .vertical
         root.addChild(camera)
+        root.addChild(boxes)
+        root.addChild(models)
         buildLights()
         buildGround()
         buildHouses()
         buildCars()
         root.addChild(shovel.root)
         buildSurroundings()
+        buildModels()
         buildDumpSigns()
     }
 
@@ -64,6 +70,10 @@ final class StreetScene {
         let isRaised = visualStep >= 1 && surface != nil
         surface?.entity.isEnabled = isRaised
         flatSnow?.isEnabled = !isRaised
+        let isModelled = visualStep >= 2
+        boxes.isEnabled = !isModelled
+        models.isEnabled = isModelled
+        shovel.apply(isModelled: isModelled)
     }
 
     static func box(_ size: SIMD3<Float>, _ color: UIColor, at position: SIMD3<Float>, corner: Float = 0) -> ModelEntity {
@@ -119,14 +129,14 @@ final class StreetScene {
         let h = StreetLayout.houseHeight
         for (i, house) in layout.houses.enumerated() {
             let c = house.center
-            root.addChild(Self.box([house.size.x, h, house.size.y], walls[i % walls.count], at: [c.x, h / 2, c.y]))
-            root.addChild(Self.box([house.size.x + 0.2, 0.2, house.size.y + 0.1], UIColor(white: 0.75, alpha: 1), at: [c.x, h + 0.1, c.y]))
+            boxes.addChild(Self.box([house.size.x, h, house.size.y], walls[i % walls.count], at: [c.x, h / 2, c.y]))
+            boxes.addChild(Self.box([house.size.x + 0.2, 0.2, house.size.y + 0.1], UIColor(white: 0.75, alpha: 1), at: [c.x, h + 0.1, c.y]))
             for door in layout.doors where house.minZ <= door.center.y && door.center.y <= house.maxZ {
-                root.addChild(Self.box([0.08, 2, 1], .brown, at: [house.maxX + 0.02, 1, door.center.y]))
+                boxes.addChild(Self.box([0.08, 2, 1], .brown, at: [house.maxX + 0.02, 1, door.center.y]))
                 for side: Float in [-2.2, 2.2] {
                     let window = Self.box([0.06, 0.9, 1.1], .yellow, at: [house.maxX + 0.02, 1.9, door.center.y + side])
                     window.model?.materials = [UnlitMaterial(color: UIColor(red: 1, green: 0.78, blue: 0.4, alpha: 1))]
-                    root.addChild(window)
+                    boxes.addChild(window)
                 }
             }
         }
@@ -136,15 +146,43 @@ final class StreetScene {
         let paints: [UIColor] = [.systemRed, .systemTeal, .systemOrange]
         for (i, car) in layout.cars.enumerated() {
             let c = car.center, s = car.size
-            root.addChild(Self.box([s.x, 0.6, s.y], paints[i % paints.count], at: [c.x, 0.55, c.y], corner: 0.08))
-            root.addChild(Self.box([s.x * 0.86, 0.5, s.y * 0.52], UIColor(white: 0.12, alpha: 1), at: [c.x, 1.1, c.y], corner: 0.08))
+            boxes.addChild(Self.box([s.x, 0.6, s.y], paints[i % paints.count], at: [c.x, 0.55, c.y], corner: 0.08))
+            boxes.addChild(Self.box([s.x * 0.86, 0.5, s.y * 0.52], UIColor(white: 0.12, alpha: 1), at: [c.x, 1.1, c.y], corner: 0.08))
             for dx in [-1, 1] as [Float] {
                 for dz in [-1, 1] as [Float] {
-                    root.addChild(Self.box([0.2, 0.6, 0.6], .black, at: [c.x + dx * (s.x / 2 - 0.1), 0.3, c.y + dz * s.y * 0.32], corner: 0.09))
+                    boxes.addChild(Self.box([0.2, 0.6, 0.6], .black, at: [c.x + dx * (s.x / 2 - 0.1), 0.3, c.y + dz * s.y * 0.32], corner: 0.09))
                 }
             }
         }
     }
+
+    private func addModel(_ name: ModelLibrary.Name, x: Float, z: Float, turn: Float = 0) {
+        guard let e = ModelLibrary.clone(name) else { return }
+        let holder = Entity()
+        holder.addChild(e)
+        holder.position = [x, 0, z]
+        holder.orientation = simd_quatf(angle: turn, axis: [0, 1, 0])
+        models.addChild(holder)
+    }
+
+    private func buildModels() {
+        for (i, car) in layout.cars.enumerated() { addModel(ModelLibrary.car(i), x: car.center.x, z: car.center.y) }
+        // Ön divar x = 0-dadır, dərinlik küçədən kənara gedir.
+        for (house, name) in zip(layout.houses, [ModelLibrary.Name.houseBrick, .houseSiding]) {
+            addModel(name, x: house.maxX, z: house.center.y)
+        }
+        let b = layout.bounds
+        for (name, z) in [(ModelLibrary.Name.housePlaster, -16.8), (.houseSiding, -5.8), (.houseBrick, 5.2), (.housePlaster, 16.2)] as [(ModelLibrary.Name, Float)] {
+            addModel(name, x: b.maxX + 3.2, z: z, turn: .pi)
+        }
+        for (name, x) in [(ModelLibrary.Name.houseSiding, -11.5), (.housePlaster, -0.6), (.houseBrick, 10.4)] as [(ModelLibrary.Name, Float)] {
+            addModel(name, x: x, z: b.minZ - 10, turn: -.pi / 2)
+            addModel(name, x: -x, z: b.maxZ + 10, turn: .pi / 2)
+        }
+        for z in Self.lampRows { addModel(.lamp, x: b.maxX + 0.25, z: z) }
+    }
+
+    private static let lampRows: [Float] = [-10.5, -3.5, 3.5, 10.5]
 
     /// Göz səviyyəsindən küçənin ardı boş qalmasın: uzaq yer, evlər və fənərlər.
     private func buildSurroundings() {
@@ -158,15 +196,15 @@ final class StreetScene {
 
         let glow = UnlitMaterial(color: UIColor(red: 1, green: 0.76, blue: 0.4, alpha: 1))
         func house(_ c: SIMD2<Float>, _ size: SIMD3<Float>, _ shade: CGFloat, facing: SIMD2<Float>) {
-            root.addChild(Self.box(size, UIColor(red: shade, green: shade * 1.05, blue: shade * 1.3, alpha: 1), at: [c.x, size.y / 2, c.y]))
-            root.addChild(Self.box([size.x + 0.3, 0.25, size.z + 0.3], UIColor(white: 0.75, alpha: 1), at: [c.x, size.y + 0.12, c.y]))
+            boxes.addChild(Self.box(size, UIColor(red: shade, green: shade * 1.05, blue: shade * 1.3, alpha: 1), at: [c.x, size.y / 2, c.y]))
+            boxes.addChild(Self.box([size.x + 0.3, 0.25, size.z + 0.3], UIColor(white: 0.75, alpha: 1), at: [c.x, size.y + 0.12, c.y]))
             let along = SIMD2<Float>(-facing.y, facing.x)
             let front = c + facing * (abs(dot(facing, [size.x, size.z])) / 2 + 0.02)
             for (n, shift) in [-1.6, 0, 1.6].enumerated() where (Int(c.x * 3 + c.y) + n) % 3 != 0 {
                 let p = front + along * Float(shift)
                 let w = Self.box(facing.x != 0 ? [0.05, 0.9, 0.8] : [0.8, 0.9, 0.05], .yellow, at: [p.x, 1.9, p.y])
                 w.model?.materials = [glow]
-                root.addChild(w)
+                boxes.addChild(w)
             }
         }
         for (i, z) in stride(from: Float(-21), through: 21, by: 7).enumerated() {
@@ -176,13 +214,13 @@ final class StreetScene {
             house([x, -22], [5.6, 4 + Float(i % 2) * 1.4, 4], 0.22, facing: [0, 1])
             house([x, 22], [5.6, 4 + Float((i + 1) % 2) * 1.2, 4], 0.22, facing: [0, -1])
         }
-        for z: Float in [-10.5, -3.5, 3.5, 10.5] {
+        for z in Self.lampRows {
             let x = b.maxX + 0.25
-            root.addChild(ShovelModel.limb([x, 0, z], [x, 4, z], 0.05, .darkGray))
-            root.addChild(ShovelModel.limb([x, 4, z], [x - 1.1, 4.1, z], 0.035, .darkGray))
+            boxes.addChild(ShovelModel.limb([x, 0, z], [x, 4, z], 0.05, .darkGray))
+            boxes.addChild(ShovelModel.limb([x, 4, z], [x - 1.1, 4.1, z], 0.035, .darkGray))
             let bulb = Self.box([0.4, 0.1, 0.22], .white, at: [x - 1.1, 4.05, z], corner: 0.04)
             bulb.model?.materials = [UnlitMaterial(color: UIColor(red: 1, green: 0.87, blue: 0.65, alpha: 1))]
-            root.addChild(bulb)
+            boxes.addChild(bulb)
             let lamp = PointLight()
             lamp.light.color = UIColor(red: 1, green: 0.78, blue: 0.5, alpha: 1)
             lamp.light.intensity = 22000

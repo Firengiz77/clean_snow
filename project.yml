@@ -16,7 +16,7 @@ targets:
   SehereQeder:
     type: application
     platform: iOS
-    sources: [App, Game, Snow, Render, Audio, UI, Models]
+    sources: [App, Game, Snow, Render, Audio, UI, Models, {path: Resources, buildPhase: resources}]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.sehereqeder.game

@@ -107,9 +107,8 @@ struct SnowTests {
 
     @Test func shovelStopsAtCarsAndWalls() {
         var world = SnowWorld(layout: .first)
-        let obstacles = StreetLayout.first.cars + StreetLayout.first.houses
         drag(&world, [[-0.5, 0], [6, 0], [-0.5, 5], [-6, 5]], framesEach: 60) { w in
-            #expect(!obstacles.contains { $0.contains(w.shovel.position) })
+            #expect(!StreetLayout.first.isBlocked(w.shovel.position))
         }
         let placed = world.touchDown(at: [2.5, 0])
         #expect(!placed)

@@ -10,9 +10,16 @@ final class NightActors {
     private var walkers: [Entity] = []
     private var nightID = -1
 
+    /// VISUAL_STEP 2-dən sonra qar qatı maşının modelinə uyğun formadadır.
+    var isModelled = false
+
     func update(from session: GameSession) {
         if nightID != session.nightID { rebuild(session) }
-        for (entity, roof) in zip(roofs, session.roofs) { place(entity, roof) }
+        for (entity, roof) in zip(roofs, session.roofs) {
+            place(entity, roof)
+            entity.children[0].isEnabled = !isModelled
+            entity.children[1].isEnabled = isModelled
+        }
         for item in session.items { items[item.kind]?.isEnabled = item.state == .found }
         updateWalkers(session)
     }
@@ -22,16 +29,18 @@ final class NightActors {
         root.children.removeAll()
         walkers = []
         let depth = session.rules.roofSnowDepth
-        roofs = session.layout.cars.map { car in
-            let slab = Entity(), s = car.size
+        roofs = session.layout.cars.enumerated().map { i, car in
+            let holder = Entity(), slab = Entity(), s = car.size
             let white = UIColor(red: 0.86, green: 0.91, blue: 1, alpha: 1)
             // Kapot, dam və baqaj: qat maşının formasını təkrarlayır, havada qalmır.
             slab.addChild(StreetScene.box([s.x * 0.9, depth, s.y * 0.54], white, at: [0, 1.35 + depth / 2, 0], corner: 0.06))
             for z: Float in [-1, 1] {
                 slab.addChild(StreetScene.box([s.x * 0.96, depth, s.y * 0.23], white, at: [0, 0.85 + depth / 2, z * s.y * 0.38], corner: 0.06))
             }
-            root.addChild(slab)
-            return slab
+            holder.addChild(slab)
+            holder.addChild(ModelLibrary.clone(ModelLibrary.carSnow(i)) ?? slab.clone(recursive: true))
+            root.addChild(holder)
+            return holder
         }
         items = [:]
         for item in session.items {

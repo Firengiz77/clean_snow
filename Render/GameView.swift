@@ -11,7 +11,7 @@ struct GameView: UIViewRepresentable {
 
     func updateUIView(_ view: StreetARView, context: Context) {
         session.isFirstPerson = settings.isFirstPerson
-        view.street.apply(visualStep: settings.visualStep)
+        view.apply(visualStep: settings.visualStep)
         view.setFeedback(sound: settings.isSoundOn, haptics: settings.isHapticsOn, isActive: isActive)
     }
 }
@@ -62,6 +62,11 @@ final class StreetARView: ARView {
         super.layoutSubviews()
         guard bounds.height > 0 else { return }
         rig = CameraRig(aspect: Float(bounds.width / bounds.height), bounds: street.layout.bounds)
+    }
+
+    func apply(visualStep: Int) {
+        street.apply(visualStep: visualStep)
+        actors.isModelled = visualStep >= 2
     }
 
     func setFeedback(sound isSoundOn: Bool, haptics isHapticsOn: Bool, isActive: Bool) {

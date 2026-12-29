@@ -11,8 +11,7 @@ struct SnowWorld {
     var isRaised = false
 
     init(layout: StreetLayout, config: SnowConfig = SnowConfig()) {
-        let obstacles = layout.cars + layout.houses
-        grid = SnowGrid(config: config) { p in obstacles.contains { $0.contains(p) } }
+        grid = SnowGrid(config: config) { layout.isBlocked($0) }
         grid.fill { layout.snowKind(at: $0) }
         shovel = Shovel(position: layout.shovelStart, config: config)
     }

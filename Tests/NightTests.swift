@@ -162,7 +162,7 @@ struct NightTests {
         let path = MorningPlan.path(from: walk.from, to: walk.to, grid: grid) ?? []
         #expect(path.count > 10)
         #expect(MorningPlan.firstSnow(on: path, grid: grid, limit: rules.slipThickness) == nil)
-        #expect(path.allSatisfy { p in !(layout.cars + layout.houses).contains { $0.contains(p) } })
+        #expect(path.allSatisfy { !layout.isBlocked($0) })
     }
 
     @Test func fullNightEndsWithResultAndRestarts() {
@@ -259,13 +259,15 @@ struct NightTests {
         let total = s.totalSnow
         var random = SeededRandom(seed: 4)
         // Şəbəkə xanası qədər (yarısı 5 sm) dəqiqlik.
-        let obstacles = (layout.cars + layout.houses).map { $0.expanded(by: -0.05) }
+        func isInside(_ p: SIMD2<Float>) -> Bool {
+            [SIMD2<Float>(0.07, 0), [-0.07, 0], [0, 0.07], [0, -0.07]].allSatisfy { layout.isBlocked(p + $0) }
+        }
         for _ in 0..<60 {
             s.steer([.random(in: -1...1, using: &random), .random(in: -0.6...1, using: &random)])
             for _ in 0..<60 {
                 s.update(dt: 1 / 60)
                 let shovel = s.world.shovel
-                #expect(!obstacles.contains { $0.contains(shovel.position) || $0.contains(shovel.body) })
+                #expect(!isInside(shovel.position) && !isInside(shovel.body))
             }
             let p = s.world.shovel.position
             s.steer([0.4, -1])

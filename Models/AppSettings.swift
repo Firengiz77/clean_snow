@@ -19,8 +19,8 @@ final class AppSettings {
         isSoundOn = defaults.object(forKey: "sound") as? Bool ?? true
         isHapticsOn = defaults.object(forKey: "haptics") as? Bool ?? true
         isFirstPerson = defaults.object(forKey: "firstPerson") == nil || defaults.bool(forKey: "firstPerson")
-        // Hazır olan son vizual addım: 1 (həqiqi qar hündürlüyü).
-        let stored = defaults.object(forKey: "VISUAL_STEP") == nil ? 1 : defaults.integer(forKey: "VISUAL_STEP")
+        // Hazır olan son vizual addım.
+        let stored = defaults.object(forKey: "VISUAL_STEP") == nil ? 2 : defaults.integer(forKey: "VISUAL_STEP")
         visualStep = min(max(stored, Self.visualStepRange.lowerBound), Self.visualStepRange.upperBound)
     }
 }
