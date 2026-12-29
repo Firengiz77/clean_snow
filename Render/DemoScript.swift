@@ -1,0 +1,37 @@
+#if DEBUG
+import Foundation
+
+/// Əvvəl/sonra şəkilləri üçün təkrarlanan səhnə: `-demo push|turn|car|walk`.
+/// Kadr vaxtı sabitdir, ona görə kamera hər dəfə eyni yerdə dayanır.
+@MainActor
+final class DemoScript {
+    private let moves: [(input: SIMD2<Float>, frames: Int)]
+    private var frame = 0
+    private let raised: Bool
+
+    init?() {
+        guard let name = UserDefaults.standard.string(forKey: "demo") else { return nil }
+        raised = name != "push"
+        switch name {
+        case "push": moves = [([0, 1], 110), ([0, -1], 26)]
+        case "turn": moves = [([0, 1], 70), ([1, 0], 38)]
+        case "car": moves = [([0, 1], 60), ([-1, 0], 40)]
+        case "back": moves = [([1, 0], 74)]
+        // Hərəkətdə titrəməni görmək üçün dayanmadan gəzir.
+        default: moves = [([0, 1], 150), ([0.8, 0.3], 60), ([0, 1], 90), ([-1, 0], 60)]
+        }
+    }
+
+    func step(_ game: GameSession) -> Float {
+        if frame == 0 {
+            game.startNight(seed: 1)
+            game.isShovelRaised = raised
+        }
+        var left = frame
+        let move = moves.first { left -= $0.frames; return left < 0 }
+        game.steer(move?.input ?? .zero)
+        frame += 1
+        return 1 / 60
+    }
+}
+#endif

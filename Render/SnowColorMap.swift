@@ -9,6 +9,7 @@ final class SnowColorMap {
     private let queue: MTLCommandQueue
     private let buffers: [MTLBuffer]
     private var next = 0
+    private var pixels: [SIMD4<UInt8>]
     private let ground: [SIMD3<Float>]
     /// Qar tökülən yerlər yaşıla çalır ki, oyunçu hara itələyəcəyini görsün.
     private let isDump: [Bool]
@@ -42,21 +43,26 @@ final class SnowColorMap {
             }
         }
         self.ground = ground
+        pixels = Array(repeating: .zero, count: columns * rows)
         isDump = (0..<(columns * rows)).map { i in
             layout.dumps.contains { $0.contains(grid.center(i % grid.columns, i / grid.columns)) }
         }
-        update(from: grid)
+        update(from: grid, rect: CellRect(minX: 0, maxX: columns - 1, minY: 0, maxY: rows - 1))
     }
 
-    func update(from grid: SnowGrid) {
+    /// Rəng yalnız dəyişən hissədə yenidən hesablanır.
+    func update(from grid: SnowGrid, rect: CellRect) {
+        guard let r = grid.clamped(rect) else { return }
         let buffer = buffers[next]
         next = (next + 1) % buffers.count
-        let out = buffer.contents().bindMemory(to: SIMD4<UInt8>.self, capacity: columns * rows)
-        for i in 0..<(columns * rows) {
-            var c = Self.color(thickness: grid.thickness[i], kind: grid.disturbed[i] ? .fresh : grid.kind[i], ground: ground[i])
-            if isDump[i] { c *= [0.80, 1.0, 0.90] }
-            out[i] = SIMD4<UInt8>(UInt8(c.x), UInt8(c.y), UInt8(c.z), 255)
+        for y in r.minY...r.maxY {
+            for i in (y * columns + r.minX)...(y * columns + r.maxX) {
+                var c = Self.color(thickness: grid.thickness[i], kind: grid.disturbed[i] ? .fresh : grid.kind[i], ground: ground[i])
+                if isDump[i] { c *= [0.80, 1.0, 0.90] }
+                pixels[i] = SIMD4<UInt8>(UInt8(c.x), UInt8(c.y), UInt8(c.z), 255)
+            }
         }
+        pixels.withUnsafeBytes { buffer.contents().copyMemory(from: $0.baseAddress!, byteCount: $0.count) }
         guard let commands = queue.makeCommandBuffer() else { return }
         let target = lowLevel.replace(using: commands)
         if let blit = commands.makeBlitCommandEncoder() {

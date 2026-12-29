@@ -114,4 +114,34 @@ struct SnowTests {
         let placed = world.touchDown(at: [2.5, 0])
         #expect(!placed)
     }
+
+    /// VISUAL_STEP 1: iz çökük, kənarı və yığın qabarıqdır, toxunulmamış qarda xırda dalğa var.
+    @Test func reliefFollowsThickness() {
+        var world = SnowWorld(layout: .first)
+        world.touchDown(at: [-0.4, 8])
+        world.target = [-0.4, 0]
+        for _ in 0..<240 { world.update(dt: 1 / 60) }
+        let grid = world.grid, relief = SnowRelief(grid: grid), tip = world.shovel.position
+        func height(_ p: SIMD2<Float>) -> Float {
+            let i = grid.freeIndex(at: p) ?? 0
+            return relief.height(i, thickness: grid.thickness[i])
+        }
+        let track = height(tip + [0, 2]), untouched = height([-3.2, 3]), berm = height([tip.x + 1, tip.y + 2]), pile = height(tip + [0, -0.25])
+        #expect(track < 0.03 && untouched > track + 0.04 && berm > untouched && pile > berm)
+        let field = (0..<40).map { height([-3.5 + Float($0) * 0.05, 4]) }
+        #expect((field.max() ?? 0) - (field.min() ?? 0) > 0.015)
+    }
+
+    /// Kürəyin toxunmadığı yer yeniləmə sahəsinə düşmür.
+    @Test func onlyChangedAreaIsReported() throws {
+        var world = SnowWorld(layout: .first)
+        _ = world.grid.takeChanges()
+        world.update(dt: 1 / 60)
+        #expect(world.grid.takeChanges() == nil)
+        world.touchDown(at: [-0.4, 8])
+        world.target = [-0.4, 7]
+        world.update(dt: 1 / 60)
+        let r = try #require(world.grid.takeChanges())
+        #expect((r.maxX - r.minX) * (r.maxY - r.minY) < 128 * 256 / 20)
+    }
 }

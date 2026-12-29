@@ -30,6 +30,9 @@ final class StreetARView: ARView {
     /// Gözdən baxışda maşının qarına toxunan barmaq.
     private var roofTouch: (car: Int, start: CGPoint)?
     private var pose: ViewPose?
+    #if DEBUG
+    private let demo = DemoScript()
+    #endif
     /// 0 yuxarıdan, 1 gözdən.
     private var eyeBlend: Float = 0
     private var stride: Float = 0
@@ -70,7 +73,12 @@ final class StreetARView: ARView {
         }
     }
 
-    private func tick(_ dt: Float) {
+    private func tick(_ frameTime: Float) {
+        #if DEBUG
+        let dt = demo?.step(game) ?? frameTime
+        #else
+        let dt = frameTime
+        #endif
         game.update(dt: dt)
         let shovel = game.world.shovel
         let isPlaying = game.phase == .playing && !game.isPaused
@@ -82,7 +90,7 @@ final class StreetARView: ARView {
             haptics.tap(intensity: 0.9, sharpness: 0.1)
         }
         if let changed = game.world.grid.takeChanges() {
-            snowMap?.update(from: game.world.grid)
+            snowMap?.update(from: game.world.grid, rect: changed)
             street.updateSnow(game.world.grid, changed: changed)
         }
         moveView(shovel, speed: isPlaying ? shovel.contact.speed : 0, dt: dt)
