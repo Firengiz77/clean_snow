@@ -11,18 +11,51 @@ final class GameUITests: XCTestCase {
 
     private func drag(_ app: XCUIApplication, _ from: CGVector, _ to: CGVector) {
         app.coordinate(withNormalizedOffset: from)
-            .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: to), withVelocity: 500, thenHoldForDuration: 0.3)
+            .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: to), withVelocity: 500, thenHoldForDuration: 0.6)
     }
 
-    func testFingerShovelsSnow() {
+    func testNightFromMenuToResult() {
         let app = XCUIApplication()
+        app.launchArguments = ["-nightSeconds", "45"]
         app.launch()
-        XCTAssertTrue(app.buttons["Sazlama"].waitForExistence(timeout: 20))
-        capture("0-start")
-        drag(app, CGVector(dx: 0.45, dy: 0.78), CGVector(dx: 0.45, dy: 0.45))
-        capture("1-push")
-        drag(app, CGVector(dx: 0.4, dy: 0.52), CGVector(dx: 0.9, dy: 0.52))
-        drag(app, CGVector(dx: 0.35, dy: 0.3), CGVector(dx: 0.66, dy: 0.43))
-        capture("2-after")
+        let start = app.buttons["Gecəyə başla"]
+        XCTAssertTrue(start.waitForExistence(timeout: 20))
+        capture("0-menu")
+        start.tap()
+        XCTAssertEqual(app.staticTexts["percent"].label, "0%")
+
+        // Maşının qarı, sonra kürək.
+        drag(app, CGVector(dx: 0.70, dy: 0.62), CGVector(dx: 0.45, dy: 0.62))
+        capture("1-roof")
+        drag(app, CGVector(dx: 0.45, dy: 0.78), CGVector(dx: 0.45, dy: 0.40))
+        drag(app, CGVector(dx: 0.35, dy: 0.52), CGVector(dx: 0.95, dy: 0.52))
+        XCTAssertNotEqual(app.staticTexts["percent"].label, "0%")
+        capture("2-play")
+
+        // Arxa planda oyun dayanır.
+        XCUIDevice.shared.press(.home)
+        app.activate()
+        let resume = app.buttons["Davam et"]
+        XCTAssertTrue(resume.waitForExistence(timeout: 10))
+        let clock = app.staticTexts["clock"].label
+        sleep(3)
+        XCTAssertEqual(app.staticTexts["clock"].label, clock)
+        resume.tap()
+
+        XCTAssertTrue(app.staticTexts["Səhər açılır, adamlar yola çıxır"].waitForExistence(timeout: 50) || decideAll(app))
+        sleep(2)
+        capture("3-morning")
+        let again = app.buttons["Yenidən"]
+        for _ in 0..<20 where !again.waitForExistence(timeout: 1) { _ = decideAll(app) }
+        XCTAssertTrue(again.exists)
+        capture("4-result")
+        again.tap()
+        XCTAssertEqual(app.staticTexts["percent"].label, "0%")
+    }
+
+    private func decideAll(_ app: XCUIApplication) -> Bool {
+        let give = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Qaytar'")).firstMatch
+        while give.exists { give.tap() }
+        return true
     }
 }

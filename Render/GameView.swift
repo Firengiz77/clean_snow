@@ -3,10 +3,11 @@ import RealityKit
 import SwiftUI
 
 struct GameView: UIViewRepresentable {
+    let session: GameSession
     let settings: AppSettings
     let isActive: Bool
 
-    func makeUIView(context: Context) -> StreetARView { StreetARView(layout: .first) }
+    func makeUIView(context: Context) -> StreetARView { StreetARView(game: session) }
 
     func updateUIView(_ view: StreetARView, context: Context) {
         view.street.apply(visualStep: settings.visualStep)
@@ -17,21 +18,24 @@ struct GameView: UIViewRepresentable {
 final class StreetARView: ARView {
     let street: StreetScene
     private(set) var rig: CameraRig
-    private var world: SnowWorld
+    private let game: GameSession
+    private let actors = NightActors()
     private let snowMap: SnowColorMap?
     private let sound = SoundEngine()
     private let haptics = HapticEngine()
     private var updates: (any Cancellable)?
     private var touch: UITouch?
 
-    init(layout: StreetLayout) {
+    init(game: GameSession) {
+        self.game = game
+        let layout = game.layout
         street = StreetScene(layout: layout)
         rig = CameraRig(aspect: 0.46, bounds: layout.bounds)
-        world = SnowWorld(layout: layout)
-        snowMap = SnowColorMap(grid: world.grid, layout: layout)
+        snowMap = SnowColorMap(grid: game.world.grid, layout: layout)
         super.init(frame: .zero, cameraMode: .nonAR, automaticallyConfigureSession: false)
         environment.background = .color(UIColor(red: 0.03, green: 0.05, blue: 0.11, alpha: 1))
         scene.addAnchor(street.root)
+        street.root.addChild(actors.root)
         accessibilityIdentifier = "street"
         if let snowMap { street.showSnow(snowMap) }
         updates = scene.subscribe(to: SceneEvents.Update.self) { [weak self] event in
@@ -59,37 +63,45 @@ final class StreetARView: ARView {
     }
 
     private func tick(_ dt: Float) {
-        world.update(dt: dt)
-        let feel = ShovelFeel(world.shovel.contact)
+        game.update(dt: dt)
+        let shovel = game.world.shovel
+        let isPlaying = game.phase == .playing && !game.isPaused
+        let feel = isPlaying ? ShovelFeel(shovel.contact) : ShovelFeel()
         sound.update(feel)
         haptics.update(feel, dt: dt)
-        snowMap?.update(from: world.grid)
-        street.moveShovel(to: world.shovel.position, heading: world.shovel.heading, isDown: world.shovel.isDown)
+        if game.didRoofLand {
+            sound.thud()
+            haptics.tap(intensity: 0.9, sharpness: 0.1)
+        }
+        snowMap?.update(from: game.world.grid)
+        street.moveShovel(to: shovel.position, heading: shovel.heading, isDown: shovel.isDown)
+        actors.update(from: game)
     }
 
     // MARK: Toxunuş
 
-    private func ground(under touch: UITouch) -> SIMD2<Float>? {
+    private func points(under touch: UITouch) -> (ground: SIMD2<Float>, roof: SIMD2<Float>)? {
         let p = touch.location(in: self)
-        return rig.ground(atNDC: [Float(p.x / bounds.width) * 2 - 1, 1 - Float(p.y / bounds.height) * 2])
+        let ndc = SIMD2<Float>(Float(p.x / bounds.width) * 2 - 1, 1 - Float(p.y / bounds.height) * 2)
+        guard let ground = rig.ground(atNDC: ndc), let roof = rig.ground(atNDC: ndc, height: StreetLayout.carHeight) else { return nil }
+        return (ground, roof)
     }
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
-        guard touch == nil, let first = touches.first, let p = ground(under: first) else { return }
+        guard touch == nil, let first = touches.first, let p = points(under: first) else { return }
         touch = first
-        world.touchDown(at: p)
+        game.touchBegan(ground: p.ground, roof: p.roof)
     }
 
     override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
-        guard let touch, touches.contains(touch), let p = ground(under: touch) else { return }
-        // Barmaq maşının üstündən başlayıbsa, boş yerə çatanda kürək yerə qoyulur.
-        if world.shovel.isDown { world.target = p } else { world.touchDown(at: p) }
+        guard let touch, touches.contains(touch), let p = points(under: touch) else { return }
+        game.touchMoved(ground: p.ground, roof: p.roof)
     }
 
     override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
         guard let touch, touches.contains(touch) else { return }
         self.touch = nil
-        world.touchUp()
+        game.touchEnded()
     }
 
     override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) { touchesEnded(touches, with: event) }

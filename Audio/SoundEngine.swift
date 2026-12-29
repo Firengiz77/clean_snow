@@ -6,6 +6,10 @@ private final class SoundParameters: Sendable {
     private let speed = Atomic<UInt32>(0), load = Atomic<UInt32>(0)
     private let fresh = Atomic<UInt32>(0), hard = Atomic<UInt32>(0), ice = Atomic<UInt32>(0)
     private let on = Atomic<Bool>(false)
+    private let thud = Atomic<Bool>(false)
+
+    func requestThud() { thud.store(true, ordering: .relaxed) }
+    func takeThud() -> Bool { thud.exchange(false, ordering: .relaxed) }
 
     func store(_ f: ShovelFeel) {
         speed.store(f.speed.bitPattern, ordering: .relaxed)
@@ -56,6 +60,8 @@ final class SoundEngine {
     }
 
     func update(_ feel: ShovelFeel) { parameters.store(feel) }
+
+    func thud() { parameters.requestThud() }
 
     /// Tətbiq yenidən aktiv olanda da çağırılır: zəngin bitmə bildirişi bəzən gəlmir.
     func resume() {
@@ -116,6 +122,7 @@ final class SoundEngine {
     private nonisolated static func makeNode(format: AVAudioFormat, parameters: SoundParameters) -> AVAudioSourceNode {
         var synth = SnowSynth(sampleRate: format.sampleRate, seed: UInt32.random(in: 1...UInt32.max))
         return AVAudioSourceNode(format: format) { _, _, _, list in
+            if parameters.takeThud() { synth.thud() }
             for buffer in UnsafeMutableAudioBufferListPointer(list) {
                 synth.render(into: UnsafeMutableBufferPointer<Float>(buffer), feel: parameters.feel, isOn: parameters.isOn)
             }

@@ -27,6 +27,11 @@ struct SnowSynth {
     private var breakOff: Float = 0
     private var windLevel: Float = 0.5, windGoal: Float = 0.5, windTone: Float = 0.04, windToneGoal: Float = 0.04, windLeft = 0
 
+    private var fallen: Float = 0, fallBand = Band(), fallHiss = Band()
+
+    /// Maşından düşən qarın boğuq səsi.
+    mutating func thud() { fallen = 1 }
+
     init(sampleRate: Double, seed: UInt32 = 0x1234_5678) {
         rate = Float(sampleRate)
         self.seed = seed | 1
@@ -52,7 +57,7 @@ struct SnowSynth {
         // Yük artdıqca ton qalınlaşır, sürət artdıqca nazikləşir.
         let pitch = (0.75 + 0.6 * goal.speed) * (1 - 0.35 * goal.load)
         let hissF = tone(3400 * pitch), bodyF = tone(900 * pitch)
-        let iceF1 = tone(3100), iceF2 = tone(4700), thumpF = tone(130)
+        let iceF1 = tone(3100), iceF2 = tone(4700), fallF = tone(110), fallHissF = tone(1400), thumpF = tone(130)
         // Saniyədə neçə dənə / çat: sürətlə artır, vaxtı təsadüfidir.
         let grainChance = (12 + 60 * goal.speed) / rate
         let crackChance = (3 + 16 * goal.speed) / rate
@@ -110,7 +115,9 @@ struct SnowSynth {
             let air = wind.next(noise, f: windTone, q: 0.35) + gust.next(noise, f: windTone * 2.1, q: 0.5) * 0.25
 
             let shovel = (freshOut * feel.fresh + hardOut * feel.hard + iceOut * feel.ice) * gain
-            let mixed = (shovel * 0.9 + air * windLevel * 0.055) * masterGain
+            fallen *= 0.99985
+            let drop = (fallBand.next(noise, f: fallF, q: 0.4) * 2.2 + fallHiss.next(noise, f: fallHissF, q: 1.2) * 0.25) * fallen * fallen
+            let mixed = (shovel * 0.9 + drop + air * windLevel * 0.055) * masterGain
             out[i] = mixed / (1 + abs(mixed))  // yumşaq məhdudlaşdırma
         }
     }

@@ -19,6 +19,7 @@ final class StreetScene {
         buildHouses()
         buildCars()
         buildShovel()
+        buildDumpSigns()
     }
 
     /// Qarın rəng xəritəsini göstərən düz səth.
@@ -70,6 +71,22 @@ final class StreetScene {
         slab(layout.bounds, UIColor(red: 0.13, green: 0.17, blue: 0.2, alpha: 1), top: -0.02)
         slab(layout.road, UIColor(white: 0.16, alpha: 1), top: -0.01)
         slab(layout.sidewalk, UIColor(white: 0.36, alpha: 1), top: -0.01)
+    }
+
+    /// Qar yerlərinin arxa kənarında lövhələr, kürəyin yoluna çıxmır.
+    private func buildDumpSigns() {
+        for dump in layout.dumps {
+            let isRight = dump.center.x > 0
+            let x = isRight ? dump.maxX - 0.15 : dump.minX + 0.4
+            for z in isRight ? [-7, 0, 7] as [Float] : [dump.center.y] {
+                root.addChild(Self.box([0.08, 1.7, 0.08], .gray, at: [x, 0.85, z]))
+                root.addChild(Self.box([0.85, 0.5, 0.06], UIColor(red: 0.05, green: 0.45, blue: 0.35, alpha: 1), at: [x - (isRight ? 0.3 : 0), 1.8, z]))
+                let mesh = MeshResource.generateText("QAR", extrusionDepth: 0.01, font: .boldSystemFont(ofSize: 0.3))
+                let text = ModelEntity(mesh: mesh, materials: [UnlitMaterial(color: .white)])
+                text.position = [x - (isRight ? 0.3 : 0) - mesh.bounds.center.x, 1.8 - mesh.bounds.center.y, z + 0.04]
+                root.addChild(text)
+            }
+        }
     }
 
     private func buildHouses() {

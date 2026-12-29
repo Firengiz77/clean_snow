@@ -34,6 +34,8 @@ struct StreetLayout: Sendable {
     /// Donmuş gölməçələr.
     var icePatches: [GroundRect]
     var shovelStart: SIMD2<Float>
+    /// Səhər adamların haradan hara getdiyi.
+    var walks: [(from: SIMD2<Float>, to: SIMD2<Float>)]
 
     func snowKind(at p: SIMD2<Float>) -> SnowKind {
         if icePatches.contains(where: { $0.contains(p) }) { return .ice }
@@ -70,6 +72,11 @@ struct StreetLayout: Sendable {
             GroundRect(minX: -4.0, maxX: -2.8, minZ: 6.2, maxZ: 7.6),
             GroundRect(minX: -1.0, maxX: 0.4, minZ: -3.6, maxZ: -1.8),
         ],
-        shovelStart: [-0.4, 9]
+        shovelStart: [-0.4, 9],
+        walks: [
+            (from: [-4, -7], to: [-0.4, 11.7]),
+            (from: [-4, 7], to: [1.2, 0]),
+            (from: [0.6, -11.7], to: [1.2, 11.7]),
+        ]
     )
 }

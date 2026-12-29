@@ -10,6 +10,8 @@ final class SnowColorMap {
     private let buffers: [MTLBuffer]
     private var next = 0
     private let ground: [SIMD3<Float>]
+    /// Qar tökülən yerlər yaşıla çalır ki, oyunçu hara itələyəcəyini görsün.
+    private let isDump: [Bool]
     private let columns: Int
     private let rows: Int
 
@@ -40,6 +42,9 @@ final class SnowColorMap {
             }
         }
         self.ground = ground
+        isDump = (0..<(columns * rows)).map { i in
+            layout.dumps.contains { $0.contains(grid.center(i % grid.columns, i / grid.columns)) }
+        }
         update(from: grid)
     }
 
@@ -48,7 +53,8 @@ final class SnowColorMap {
         next = (next + 1) % buffers.count
         let out = buffer.contents().bindMemory(to: SIMD4<UInt8>.self, capacity: columns * rows)
         for i in 0..<(columns * rows) {
-            let c = Self.color(thickness: grid.thickness[i], kind: grid.disturbed[i] ? .fresh : grid.kind[i], ground: ground[i])
+            var c = Self.color(thickness: grid.thickness[i], kind: grid.disturbed[i] ? .fresh : grid.kind[i], ground: ground[i])
+            if isDump[i] { c *= [0.80, 1.0, 0.90] }
             out[i] = SIMD4<UInt8>(UInt8(c.x), UInt8(c.y), UInt8(c.z), 255)
         }
         guard let commands = queue.makeCommandBuffer() else { return }
