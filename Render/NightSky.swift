@@ -14,6 +14,10 @@ final class NightSky {
     private let probe = Entity()
     private var lights: (night: EnvironmentResource, dawn: EnvironmentResource)?
     private var isOn = false
+    private var step = 0
+    /// VISUAL_STEP 9: üfüqün 64 hissəyə bölünmüş rəngi, dumanın rəngi buradandır.
+    private let air: GridTexture?
+    private let bands: [SIMD4<UInt8>]
     private var dawn: Float = -1
 
     /// İşığın gücü, 2-nin qüvvəti.
@@ -21,6 +25,10 @@ final class NightSky {
     static let dawnExponent: Float = 2.0
 
     init() {
+        let queue = MTLCreateSystemDefaultDevice()?.makeCommandQueue()
+        air = queue.flatMap { GridTexture(columns: Self.airColumns, rows: 1, format: .rgba8Unorm_srgb, queue: $0) }
+        bands = Self.airBands()
+        SurfaceLibrary.air = air?.texture
         dome = ModelEntity(mesh: .generateSphere(radius: 150), materials: [])
         dome.components.set(DynamicLightShadowComponent(castsShadow: false))
         root.addChild(dome)
@@ -31,6 +39,7 @@ final class NightSky {
               var material = try? CustomMaterial(surfaceShader: .init(named: "skySurface", in: library), lightingModel: .unlit) else { return }
         material.baseColor.texture = .init(night)
         material.emissiveColor.texture = .init(morning)
+        material.custom.texture = air.map { .init($0.texture) }
         material.faceCulling = .none
         self.material = material
     }
@@ -39,6 +48,7 @@ final class NightSky {
     var isLit: Bool { isOn && lights != nil }
 
     func apply(visualStep: Int) {
+        step = visualStep
         isOn = visualStep >= 8
         root.isEnabled = isOn
         dawn = -1
@@ -63,8 +73,12 @@ final class NightSky {
         guard isOn, abs(goal - dawn) > 0.004 || (goal != dawn && (goal == 0 || goal == 1)) else { return }
         dawn = goal
         if var material {
-            material.custom.value = [goal, 0, 0, 0]
+            material.custom.value = [goal, Float(step), 0, 0]
             dome.model?.materials = [material]
+        }
+        if let air, bands.count == Self.airColumns * 2 {
+            for i in 0..<Self.airColumns { air.pixels[i] = Self.mix(bands[i], bands[i + Self.airColumns], goal) }
+            air.upload()
         }
         if let lights {
             let exponent = Self.nightExponent + (Self.dawnExponent - Self.nightExponent) * goal
@@ -85,6 +99,25 @@ final class NightSky {
             }
         }
         for child in entity.children { light(child) }
+    }
+
+    static let airColumns = 64
+
+    static func mix(_ a: SIMD4<UInt8>, _ b: SIMD4<UInt8>, _ t: Float) -> SIMD4<UInt8> {
+        SIMD4<UInt8>(simd_mix(SIMD4<Float>(a), SIMD4<Float>(b), SIMD4(repeating: t)), rounding: .toNearestOrEven)
+    }
+
+    /// `sky_air.png`: üst sətir gecə, alt sətir səhər.
+    static func airBands() -> [SIMD4<UInt8>] {
+        guard let url = Bundle.main.url(forResource: "sky_air", withExtension: "png"), let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+              let image = CGImageSourceCreateImageAtIndex(source, 0, nil), let space = CGColorSpace(name: CGColorSpace.sRGB) else { return [] }
+        var pixels = [SIMD4<UInt8>](repeating: .zero, count: image.width * image.height)
+        pixels.withUnsafeMutableBytes { raw in
+            CGContext(data: raw.baseAddress, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: image.width * 4,
+                      space: space, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)?
+                .draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        }
+        return pixels
     }
 
     /// EXR: ayın həqiqi parlaqlığı itməsin deyə 16 bitlik xətti rəng.

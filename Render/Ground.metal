@@ -1,5 +1,6 @@
 #include <metal_stdlib>
 #include <RealityKit/RealityKit.h>
+#include "Air.h"
 using namespace metal;
 
 // VISUAL_STEP 4 (normal) və 5 (rəng, roughness): küçənin səthi. Qar, buz, asfalt və kürək izi bir şeyderdə qarışır, hər biri iri və incə iki ölçüdə.
@@ -187,4 +188,5 @@ void yardSurface(realitykit::surface_parameters params) {
     params.surface().set_base_color(half3(color));
     params.surface().set_roughness(isPBR ? 0.96h : 0.85h);
     params.surface().set_metallic(0);
+    if (step >= 9) breathe(params, airBetween(maps.custom(), eyePosition(params), params.geometry().world_position()));
 }

@@ -26,12 +26,18 @@ Yalnız məntiq testləri: `-only-testing:SehereQederTests`.
 blender -b -P tools/blender/step2.py -- <şəkil qovluğu>   # maşın, ev, kürək, əllər, lampa
 blender -b -P tools/blender/step3.py -- <şəkil qovluğu>   # ağac, kol, hasar, qab, skamya, buz
 blender -b -P tools/blender/step4.py                      # Resources/Textures: normal map və ləkə teksturaları
+blender -b -P tools/blender/step8.py                      # Resources/Textures/sky_*: gecə və səhər HDRI-si (hesablanır, yüklənmir)
 ```
 
-Yer şeyderi `Render/Ground.metal`-dadır. Build üçün bir dəfə `xcodebuild -downloadComponent MetalToolchain` lazımdır.
+`step2.py` və `step3.py` hər modelin AO-sunu da bişirir (`Resources/Textures/ao_<model>.png`, ikinci UV), ona görə bir neçə dəqiqə çəkir.
+
+Yer şeyderi `Render/Ground.metal`-da, modellərinki (addım 7-dən) `Render/Model.metal`-da, göy `Render/Sky.metal`-da, ortaq duman `Render/Air.h`-dadır. Build üçün bir dəfə `xcodebuild -downloadComponent MetalToolchain` lazımdır.
 Material Blender-dəki adı ilə tanınır (`Render/SurfaceLibrary.swift`), naxışın ölçüsü `kit.py`-dəki `TILE`-dadır.
 
 Əvvəl/sonra şəkli üçün eyni kamera (DEBUG): `xcrun simctl launch "iPhone 17" com.sehereqeder.game -demo push -VISUAL_STEP 3` (`push`, `turn`, `car`, `back`, `walk`).
+Göyün keçidini dondurmaq üçün `-dawn 0.5`, istənilən yerdən baxmaq üçün `-look x,y,z,dx,dy,dz` əlavə et.
+
+Tələlər: `.lit` `CustomMaterial`-da `clearcoat` yuvasının teksturası ağ oxunur, `custom` və ya `specular` yuvasını işlət. Göyün işığını yalnız `ImageBasedLightReceiverComponent` alan modellər görür, yeni əşya `NightSky.light`-dan keçməlidir.
 
 ## Qovluqlar
 

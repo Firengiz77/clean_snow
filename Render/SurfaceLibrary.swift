@@ -12,6 +12,8 @@ enum SurfaceLibrary {
     }
 
     private static var textures: [String: TextureResource] = [:]
+    /// VISUAL_STEP 9: dumanın rəngi (NightSky).
+    static var air: TextureResource? { didSet { cache = cache.filter { !($0.value is CustomMaterial) } } }
     private static var cache: [String: any Material] = [:]
 
     /// Materialın naxışı (`step4.py`-dəki ad). Hamar səthlər (boya, şüşə, plastik) üçün nil.
@@ -100,11 +102,12 @@ enum SurfaceLibrary {
 
     /// VISUAL_STEP 7: 5-ci addımın materialı `Model.metal` şeyderinə keçir, hazır AO oradadır.
     private static func shaded(_ original: any Material, name: String, _ step: Int, _ shade: String) -> any Material {
-        let key = "\(name)-7-\(shade)"
+        let step = min(step, 9), key = "\(name)-\(step)-\(shade)"
         if let known = cache[key] { return known }
         guard let plain = dressed(original, name: name, 5, nil) as? PhysicallyBasedMaterial, let library, let ao = texture(shade, .raw),
               var material = try? CustomMaterial(from: plain, surfaceShader: .init(named: "modelSurface", in: library)) else { return original }
         material.ambientOcclusion.texture = .init(ao)
+        if let air { material.custom.texture = .init(air) }
         let isLit = finish(of: name) == nil
         let has = (plain.normal.texture == nil ? 0 : 1) + (plain.metallic.texture == nil ? 0 : 2) + (plain.clearcoatRoughness.texture == nil ? 0 : 4)
         material.custom.value = [Float(step), isLit ? max(plain.emissiveIntensity, 0.01) : 0, Float(has), 0]

@@ -197,4 +197,25 @@ struct SurfaceTests {
         scene.apply(visualStep: 7)
         #expect(lit(scene.root).allSatisfy { !$0 })
     }
+
+    // MARK: VISUAL_STEP 9
+
+    /// Air.h-dakı sabitlər küçənin planı ilə eynidir: duman oyun sahəsinə girmir, istilik fənərlərin üstündədir.
+    @Test func airMatchesStreet() {
+        let b = layout.bounds
+        #expect(b.center == .zero && b.size / 2 == [6, 12])
+        #expect(StreetScene.lampRows == [-10.5, -3.5, 3.5, 10.5] && b.maxX + 0.25 - 1.1 == 5.15)
+    }
+
+    /// Dumanın rəngi göyün üfüqüdür: gecə tünd, dan yerinin tərəfində isti.
+    @Test func airColorComesFromSky() throws {
+        let bands = NightSky.airBands(), n = NightSky.airColumns
+        try #require(bands.count == n * 2)
+        func light(_ c: SIMD4<UInt8>) -> Int { Int(c.x) + Int(c.y) + Int(c.z) }
+        for i in 0..<n { #expect(light(bands[i]) < light(bands[i + n])) }
+        // Dan yeri -28 dərəcədədir, panoramanın ortası isə -z.
+        let sunrise = bands[n + Int((0.5 - 28.0 / 360) * Double(n))], back = bands[n + Int((0.5 - 28.0 / 360 + 0.5) * Double(n)) % n]
+        #expect(Int(sunrise.x) - Int(sunrise.z) > 40 && Int(back.x) - Int(back.z) < 10)
+        #expect(NightSky.mix([0, 100, 200, 255], [100, 100, 0, 255], 0.5) == [50, 100, 100, 255])
+    }
 }

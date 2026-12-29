@@ -29,8 +29,9 @@ def car(name, paint, cabin, belt, hood, deck, wheel=0.33):
     W, L = 0.87, 2.06
     front, rear = 1.28, -1.27
     lower = [(L - 0.06, 0.24), (L, 0.38), (L, 0.52), (L - 0.05, hood - 0.12), (L - 0.22, hood - 0.03), (1.35, hood + 0.03),
-             (cabin["f0"], belt), (0.0, belt + 0.015), (cabin["r0"], belt + 0.01), (-L + 0.25, deck), (-L + 0.05, deck - 0.08),
+             (cabin["f0"], belt), (0.0, belt + 0.015), (cabin["r0"], belt + 0.01), (min(-L + 0.25, cabin["r0"] - 0.03), deck), (-L + 0.05, deck - 0.08),
              (-L, deck - 0.25), (-L, 0.42), (-L + 0.05, 0.26), (-1.0, 0.2), (1.0, 0.2)]
+    # Baqaj nöqtəsi şüşədən həmişə arxadadır, yoxsa universalın profili öz üstünə qatlanır.
     prof = smooth_profile(lower)
     rings = []
     for x, sy, dz, low in [(-W, 0.955, 0.13, 0.06), (-W + 0.012, 0.97, 0.075, 0.03), (-W + 0.05, 0.982, 0.03, 0.01), (-0.62, 0.995, 0.0, 0),

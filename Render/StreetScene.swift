@@ -109,7 +109,7 @@ final class StreetScene {
     private static func color(_ c: SIMD3<Float>) -> UIColor { UIColor(red: CGFloat(c.x), green: CGFloat(c.y), blue: CGFloat(c.z), alpha: 1) }
 
     /// Vizual addımlar (step 4) buradan açılıb-bağlanır.
-    /// 0 düz rəngli qar, 1 həqiqi hündürlük, 2 modellər, 3 küçənin əşyaları, 4 normal map, 5 PBR, 6 ay kölgəsi, 7 ambient occlusion, 8 HDRI göyü.
+    /// 0 düz rəngli qar, 1 həqiqi hündürlük, 2 modellər, 3 küçənin əşyaları, 4 normal map, 5 PBR, 6 ay kölgəsi, 7 ambient occlusion, 8 HDRI göyü, 9 duman.
     func apply(visualStep: Int) {
         let isRaised = visualStep >= 1 && surface != nil
         surface?.entity.isEnabled = isRaised
@@ -265,7 +265,7 @@ final class StreetScene {
     static let yardColor = UIColor(red: 0.42, green: 0.5, blue: 0.64, alpha: 1)
     private static let yardPlain = SimpleMaterial(color: yardColor, roughness: 0.9, isMetallic: false)
 
-    private static let lampRows: [Float] = [-10.5, -3.5, 3.5, 10.5]
+    static let lampRows: [Float] = [-10.5, -3.5, 3.5, 10.5]
 
     /// Göz səviyyəsindən küçənin ardı boş qalmasın: uzaq yer, evlər və fənərlər.
     private func buildSurroundings() {

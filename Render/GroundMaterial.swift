@@ -25,6 +25,7 @@ final class GroundMaterial {
         street.specular.texture = .init(shade)
         yard.normal.texture = .init(snow)
         yard.specular.texture = .init(shade)
+        if let air = SurfaceLibrary.air { yard.custom.texture = .init(air) }
         yard.baseColor.tint = StreetScene.yardColor
         streetBase = street
         yardBase = yard

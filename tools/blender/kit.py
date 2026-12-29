@@ -328,6 +328,12 @@ def bake_ao(o, name, size, reach, near=(), floor=True, samples=192):
     near: kölgə salan, amma bu modelə aid olmayan hissələr; floor: z = 0-da yer; reach: kölgənin çatdığı məsafə, metr."""
     unwrap(o)
     sc, me = bpy.context.scene, o.data
+    # Çoxbucaqlılar burada bölünür: oyun onları başqa cür bölsə, AO yanlış yerə düşür.
+    bm = bmesh.new()
+    bm.from_mesh(me)
+    bmesh.ops.triangulate(bm, faces=[f for f in bm.faces if len(f.verts) > 3], ngon_method="EAR_CLIP")
+    bm.to_mesh(me)
+    bm.free()
     layer = me.uv_layers.new(name="st1")
     me.uv_layers.active = layer
     for x in sc.objects:

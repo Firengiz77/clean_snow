@@ -1,5 +1,6 @@
 #include <metal_stdlib>
 #include <RealityKit/RealityKit.h>
+#include "Air.h"
 using namespace metal;
 
 // VISUAL_STEP 7-dən sonra Blender modellərinin səthi. PBR dəyərləri materialdan gəlir (SurfaceLibrary.swift),
@@ -23,10 +24,12 @@ void modelSurface(realitykit::surface_parameters params) {
     if (setup.y > 0) {
         // Pəncərə, lampa, pərdə: işığı özündəndir.
         params.surface().set_base_color(half3(fixed.base_color_tint()));
-        params.surface().set_emissive_color(half3(fixed.emissive_color() * setup.y * mix(0.45, 1.0, ao)));
+        float3 light = fixed.emissive_color() * setup.y * mix(0.45, 1.0, ao);
+        params.surface().set_emissive_color(half3(light));
         params.surface().set_roughness(half(fixed.roughness_scale()));
         params.surface().set_metallic(0);
         params.surface().set_ambient_occlusion(half(ao));
+        if (setup.x >= 9) breathe(params, airBetween(maps.custom(), eyePosition(params), params.geometry().world_position()), light);
         return;
     }
     float3 color = float3(maps.base_color().sample(tiled, uv).rgb) * fixed.base_color_tint();
@@ -41,4 +44,5 @@ void modelSurface(realitykit::surface_parameters params) {
     params.surface().set_specular(half(0.5 * mix(0.3, 1.0, ao)));
     params.surface().set_clearcoat(half(fixed.clearcoat_scale() * mix(0.2, 1.0, ao)));
     params.surface().set_clearcoat_roughness(half(fixed.clearcoat_roughness_scale() * (has & 4 ? float(maps.clearcoat_roughness().sample(tiled, uv).r) : 1)));
+    if (setup.x >= 9) breathe(params, airBetween(maps.custom(), eyePosition(params), params.geometry().world_position()));
 }
