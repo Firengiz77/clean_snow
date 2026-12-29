@@ -24,7 +24,7 @@ final class StreetARView: ARView {
     private let snowMap: SnowColorMap?
     private let sound = SoundEngine()
     private let haptics = HapticEngine()
-    /// VISUAL_STEP 11.
+    /// VISUAL_STEP 11 və 12.
     private let post = PostEffects()
     private var hasPost = false
     private var ticks = 0
@@ -76,6 +76,7 @@ final class StreetARView: ARView {
         appliedStep = visualStep
         street.apply(visualStep: visualStep)
         actors.visualStep = visualStep
+        post?.apply(visualStep: visualStep)
         environment.lighting.intensityExponent = visualStep >= 6 ? MoonShadow.ambientExponent : 0
     }
 

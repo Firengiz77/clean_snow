@@ -32,7 +32,7 @@ blender -b -P tools/blender/step8.py                      # Resources/Textures/s
 `step2.py` və `step3.py` hər modelin AO-sunu da bişirir (`Resources/Textures/ao_<model>.png`, ikinci UV), ona görə bir neçə dəqiqə çəkir.
 
 Yer şeyderi `Render/Ground.metal`-da, modellərinki (addım 7-dən) `Render/Model.metal`-da, göy `Render/Sky.metal`-da, ortaq duman `Render/Air.h`-dadır. Hissəciklərin məntiqi `Snow/SnowSpray.swift`, görüntüsü `Render/ParticleCloud.swift` və `Render/Particles.metal`-dadır. Build üçün bir dəfə `xcodebuild -downloadComponent MetalToolchain` lazımdır.
-Kadrın üstündən keçən effektlər (bloom) `Render/PostEffects.swift` və `Render/Post.metal`-dadır.
+Kadrın üstündən keçən effektlər (bloom, rəng ayarı) `Render/PostEffects.swift` və `Render/Post.metal`-dadır.
 Material Blender-dəki adı ilə tanınır (`Render/SurfaceLibrary.swift`), naxışın ölçüsü `kit.py`-dəki `TILE`-dadır.
 
 Əvvəl/sonra şəkli üçün eyni kamera (DEBUG): `xcrun simctl launch "iPhone 17" com.sehereqeder.game -demo push -VISUAL_STEP 3` (`push`, `turn`, `car`, `back`, `ice`, `roof`, `find`, `walk`).

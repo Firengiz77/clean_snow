@@ -2,7 +2,7 @@ import Foundation
 import Metal
 import RealityKit
 
-/// VISUAL_STEP 11: hazır kadrın üstündən keçən effektlər. Şeyderlər `Post.metal`-dadır.
+/// VISUAL_STEP 11 (bloom) və 12 (rəng ayarı): hazır kadrın üstündən keçən effektlər. Şeyderlər `Post.metal`-dadır.
 /// RealityKit bunu öz render axınından çağıra bilər, ona görə dəyərlər kilidlə ötürülür.
 final class PostEffects: @unchecked Sendable {
     /// Post.metal-dakı PostSettings ilə eyni düzülüş.
@@ -11,12 +11,15 @@ final class PostEffects: @unchecked Sendable {
         var depthScale = SIMD2<Float>.zero
         var aspect: Float = 1
         var bloom: Float = 0
+        var grade: Float = 0
+        var seed: Float = 0
     }
 
     static let bloomStrength: Float = 1.1
 
     private let lock = NSLock()
     private var items: [SIMD4<Float>] = []
+    private var isGraded = false
     private let library: MTLLibrary
     private let pick, down, up: MTLComputePipelineState
     private var output: (format: MTLPixelFormat, state: MTLRenderPipelineState)?
@@ -51,11 +54,13 @@ final class PostEffects: @unchecked Sendable {
 
     func show(items: [SIMD4<Float>]) { lock.withLock { self.items = items } }
 
+    func apply(visualStep: Int) { lock.withLock { isGraded = visualStep >= 12 } }
+
     func render(_ context: ARView.PostProcessContext) {
         let source = context.sourceColorTexture, target = context.targetColorTexture, commands = context.commandBuffer
         guard let output = output(for: target.pixelFormat, context.device), prepare(source, context.device) else { return copy(source, target, commands) }
         var settings = Settings()
-        let marks = lock.withLock { items }
+        let (marks, isGraded) = lock.withLock { (items, isGraded) }
         withUnsafeMutableBytes(of: &settings.items) { raw in
             let slots = raw.bindMemory(to: SIMD4<Float>.self)
             for (i, mark) in marks.prefix(5).enumerated() { slots[i] = mark }
@@ -63,6 +68,9 @@ final class PostEffects: @unchecked Sendable {
         settings.depthScale = [context.projection.columns.2.z, context.projection.columns.3.z]
         settings.aspect = Float(source.width) / Float(source.height)
         settings.bloom = Self.bloomStrength
+        settings.grade = isGraded ? 1 : 0
+        // Gren saniyədə 24 dəfə dəyişir, film kimi.
+        settings.seed = Float((context.time * 24).rounded(.down).truncatingRemainder(dividingBy: 97)) * 0.137
 
         guard let compute = commands.makeComputeCommandEncoder() else { return copy(source, target, commands) }
         func run(_ state: MTLComputePipelineState, _ textures: [MTLTexture]) {
