@@ -29,6 +29,18 @@ struct StreetLayout: Sendable {
     /// Qar tökmək üçün ayrılmış yerlər.
     var dumps: [GroundRect]
 
+    /// Təkər izləri: tapdanmış, bərk qar.
+    var tyreTracks: [GroundRect]
+    /// Donmuş gölməçələr.
+    var icePatches: [GroundRect]
+    var shovelStart: SIMD2<Float>
+
+    func snowKind(at p: SIMD2<Float>) -> SnowKind {
+        if icePatches.contains(where: { $0.contains(p) }) { return .ice }
+        if tyreTracks.contains(where: { $0.contains(p) }) { return .hard }
+        return .fresh
+    }
+
     static let carHeight: Float = 1.35
     static let houseHeight: Float = 3.2
 
@@ -48,6 +60,16 @@ struct StreetLayout: Sendable {
         dumps: [
             GroundRect(minX: 4, maxX: 6, minZ: -12, maxZ: 12),
             GroundRect(minX: -6, maxX: -4.2, minZ: -2.5, maxZ: 2.5),
-        ]
+        ],
+        tyreTracks: [
+            GroundRect(minX: -1.7, maxX: -1.2, minZ: -12, maxZ: 12),
+            GroundRect(minX: 0.1, maxX: 0.6, minZ: -12, maxZ: 12),
+        ],
+        icePatches: [
+            GroundRect(minX: -4.0, maxX: -2.8, minZ: -7.8, maxZ: -6.4),
+            GroundRect(minX: -4.0, maxX: -2.8, minZ: 6.2, maxZ: 7.6),
+            GroundRect(minX: -1.0, maxX: 0.4, minZ: -3.6, maxZ: -1.8),
+        ],
+        shovelStart: [-0.4, 9]
     )
 }

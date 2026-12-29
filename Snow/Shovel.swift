@@ -1,0 +1,175 @@
+import simd
+
+/// Bir kadrda kürəyin nə etdiyi: səs, titrəyiş və görüntü üçün.
+struct ShovelContact: Equatable, Sendable {
+    var speed: Float = 0
+    /// Tiyənin qabağındakı qar, m³.
+    var load: Float = 0
+    /// Bu kadrda ilk dəfə qoparılan qar, növlər üzrə m³.
+    var fresh: Float = 0
+    var hard: Float = 0
+    var ice: Float = 0
+}
+
+/// Barmağın ardınca gedən kürək. Qarı itələyir, özündə saxlamır.
+struct Shovel {
+    private(set) var position: SIMD2<Float>
+    /// Baxdığı istiqamət, vahid vektor.
+    private(set) var heading: SIMD2<Float> = [0, -1]
+    private(set) var isDown = false
+    private(set) var contact = ShovelContact()
+    let config: SnowConfig
+
+    init(position: SIMD2<Float>, config: SnowConfig) {
+        self.position = position
+        self.config = config
+    }
+
+    private var side: SIMD2<Float> { [-heading.y, heading.x] }
+
+    /// Barmaq toxunanda kürək oraya qoyulur. Maneənin üstünə qoyulmur.
+    @discardableResult
+    mutating func place(at p: SIMD2<Float>, on grid: SnowGrid) -> Bool {
+        for candidate in [heading, [0, -1], [1, 0], [0, 1], [-1, 0]] where fits(p, candidate, grid) {
+            position = p
+            heading = candidate
+            isDown = true
+            return true
+        }
+        return false
+    }
+
+    mutating func lift(from grid: SnowGrid) {
+        guard isDown else { return }
+        isDown = false
+        contact = ShovelContact()
+        grid.activate(box(on: grid, reach: config.loadReach))
+    }
+
+    mutating func update(dt rawDt: Float, target: SIMD2<Float>?, on grid: SnowGrid) {
+        let dt = min(max(rawDt, 0), config.maxFrameTime)
+        guard isDown, let target, dt > 0 else { contact = ShovelContact(); return }
+
+        contact = ShovelContact(load: measureLoad(on: grid))
+        let start = position
+        // Yük artdıqca həm gecikmə böyüyür, həm sürət azalır.
+        let weight = 1 + contact.load / config.heavyLoad
+        var step = (target - position) * (1 - exp(-dt / (config.followTime * weight)))
+        let limit = config.maxSpeed / weight * dt
+        if length(step) > limit { step = normalize(step) * limit }
+
+        let distance = length(step)
+        guard distance > 1e-5 else { return }
+        turn(toward: step / distance, speed: distance / dt, dt: dt, on: grid)
+
+        let count = max(1, Int((distance / (config.cellSize * config.maxSubstepCells)).rounded(.up)))
+        let part = step / Float(count)
+        for _ in 0..<count {
+            guard advance(part, on: grid) else { break }
+            sweep(on: grid)
+        }
+        contact.speed = length(position - start) / dt
+    }
+
+    // MARK: Hərəkət
+
+    private mutating func turn(toward direction: SIMD2<Float>, speed: Float, dt: Float, on grid: SnowGrid) {
+        guard speed > config.minTurnSpeed else { return }
+        let cross = heading.x * direction.y - heading.y * direction.x
+        let angle = atan2(cross, dot(heading, direction))
+        // Yavaş hərəkətdə dönmə də yumşaq olur.
+        let limit = config.turnRate * dt * min(1, speed / 1.5)
+        let a = min(max(angle, -limit), limit)
+        let turned = SIMD2<Float>(heading.x * cos(a) - heading.y * sin(a), heading.x * sin(a) + heading.y * cos(a))
+        if fits(position, normalize(turned), grid) { heading = normalize(turned) }
+    }
+
+    /// Maneəyə dəyəndə onun boyunca sürüşür, mümkün deyilsə dayanır.
+    private mutating func advance(_ step: SIMD2<Float>, on grid: SnowGrid) -> Bool {
+        for option in [step, SIMD2(step.x, 0), SIMD2(0, step.y)] where option != .zero && fits(position + option, heading, grid) {
+            position += option
+            return true
+        }
+        return false
+    }
+
+    /// Tiyənin heç bir nöqtəsi maşına, divara və ya küçədən kənara düşmür.
+    private func fits(_ p: SIMD2<Float>, _ h: SIMD2<Float>, _ grid: SnowGrid) -> Bool {
+        let s = SIMD2<Float>(-h.y, h.x)
+        let half = config.bladeWidth / 2
+        let n = Int((config.bladeWidth / (config.cellSize * 0.8)).rounded(.up))
+        for i in 0...n {
+            let across = s * (-half + config.bladeWidth * Float(i) / Float(n))
+            for back in [0, config.bladeDepth / 2, config.bladeDepth] where grid.freeIndex(at: p + across - h * back) == nil {
+                return false
+            }
+        }
+        return true
+    }
+
+    // MARK: Qar
+
+    private func box(on grid: SnowGrid, reach: Float) -> CellRect {
+        let r = config.bladeWidth / 2 + reach
+        let a = grid.cell(at: position - SIMD2(repeating: r)), b = grid.cell(at: position + SIMD2(repeating: r))
+        return CellRect(minX: a.x, maxX: b.x, minY: a.y, maxY: b.y)
+    }
+
+    private func forEachCell(on grid: SnowGrid, back: Float, front: Float, _ body: (Int, SIMD2<Float>, Float) -> Void) {
+        guard let r = grid.clamped(box(on: grid, reach: max(back, front))) else { return }
+        let half = config.bladeWidth / 2
+        for y in r.minY...r.maxY {
+            for x in r.minX...r.maxX {
+                let p = grid.center(x, y)
+                let along = dot(p - position, heading), across = dot(p - position, side)
+                guard abs(across) <= half, along >= -back, along <= front else { continue }
+                body(y * grid.columns + x, p, across)
+            }
+        }
+    }
+
+    /// Tiyənin altındakı qarı qabağa köçürür, artığı yanlara sürüşür.
+    private mutating func sweep(on grid: SnowGrid) {
+        var blade = Set<Int>()
+        var moves: [(Int, SIMD2<Float>, Float)] = []
+        forEachCell(on: grid, back: config.bladeDepth, front: 0) { i, p, across in
+            blade.insert(i)
+            if grid.thickness[i] > 0 { moves.append((i, p, across)) }
+        }
+        let cell = config.cellSize
+        for (i, p, across) in moves {
+            if !grid.disturbed[i] {
+                let volume = grid.thickness[i] * grid.cellArea
+                switch grid.kind[i] {
+                case .fresh: contact.fresh += volume
+                case .hard: contact.hard += volume
+                case .ice: contact.ice += volume
+                }
+            }
+            let ahead = p + heading * (cell - dot(p - position, heading))
+            // Qabaq tutulubsa, qar yana çıxır. Heç yer yoxdursa, yerində qalır.
+            let outward = side * (across < 0 ? -cell : cell)
+            var destination: Int?
+            for n in 0...Int(config.bladeWidth / cell) {
+                let candidates = n == 0 ? [ahead] : [ahead + outward * Float(n), ahead - outward * Float(n)]
+                destination = candidates.lazy.compactMap { grid.freeIndex(at: $0) }.first { !blade.contains($0) }
+                if destination != nil { break }
+            }
+            if let destination { grid.move(from: i, to: destination) }
+        }
+        grid.activate(box(on: grid, reach: config.cellSize * 3))
+        grid.slide(passes: config.slidePassesPerSubstep, wall: blade)
+    }
+
+    func bladeCells(on grid: SnowGrid) -> Set<Int> {
+        var cells = Set<Int>()
+        forEachCell(on: grid, back: config.bladeDepth, front: 0) { i, _, _ in cells.insert(i) }
+        return cells
+    }
+
+    private func measureLoad(on grid: SnowGrid) -> Float {
+        var sum: Float = 0
+        forEachCell(on: grid, back: 0, front: config.loadReach) { i, _, _ in sum += grid.thickness[i] }
+        return sum * grid.cellArea
+    }
+}

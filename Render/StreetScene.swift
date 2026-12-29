@@ -21,6 +21,21 @@ final class StreetScene {
         buildShovel()
     }
 
+    /// Qarın rəng xəritəsini göstərən düz səth.
+    func showSnow(_ map: SnowColorMap) {
+        let size = layout.bounds.size
+        var material = UnlitMaterial(applyPostProcessToneMap: false)
+        material.color = .init(texture: .init(map.texture))
+        let plane = ModelEntity(mesh: .generatePlane(width: size.x, depth: size.y), materials: [material])
+        plane.position = [layout.bounds.center.x, 0.005, layout.bounds.center.y]
+        root.addChild(plane)
+    }
+
+    func moveShovel(to p: SIMD2<Float>, heading: SIMD2<Float>, isDown: Bool) {
+        shovel.position = [p.x, isDown ? 0 : 0.25, p.y]
+        shovel.orientation = simd_quatf(angle: atan2(-heading.x, -heading.y), axis: [0, 1, 0])
+    }
+
     func apply(_ rig: CameraRig) {
         camera.look(at: rig.target, from: rig.eye, relativeTo: nil)
     }
@@ -96,7 +111,6 @@ final class StreetScene {
         handle.orientation = simd_quatf(angle: -0.6, axis: [1, 0, 0])
         shovel.addChild(blade)
         shovel.addChild(handle)
-        shovel.position = [-0.4, 0, 9]
         root.addChild(shovel)
     }
 }
