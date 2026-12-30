@@ -95,8 +95,8 @@ struct Shovel {
         let start = position
         // Yük artdıqca həm gecikmə böyüyür, həm sürət azalır.
         let weight = (1 + contact.load / config.heavyLoad) * (1 + grip(on: grid))
-        var step = (target - position) * (1 - exp(-dt / (config.followTime * weight)))
-        let limit = config.maxSpeed / weight * dt
+        var step = (target - position) * (1 - exp(-dt / (config.followTime * weight * (isOnIce(grid) ? 2.2 : 1))))
+        let limit = config.maxSpeed / weight * hill(target - position, grid) * dt
         if length(step) > limit { step = normalize(step) * limit }
 
         let distance = length(step)
@@ -125,8 +125,9 @@ struct Shovel {
 
         contact = ShovelContact(load: isDown ? measureLoad(on: grid) : 0)
         let weight = (1 + contact.load / config.bodyHeavyLoad) * (isDown ? 1 + grip(on: grid) : 1)
-        let ease = 1 - exp(-dt / config.walkEase)
-        walk += (input.y * (input.y > 0 ? config.walkSpeed / weight : config.backSpeed) - walk) * ease
+        // Buzun üstündə sürət yavaş yığılır və yavaş sönür.
+        let ease = 1 - exp(-dt / config.walkEase), glide = 1 - exp(-dt / (config.walkEase * (isOnIce(grid) ? 5 : 1)))
+        walk += (input.y * (input.y > 0 ? config.walkSpeed / weight : config.backSpeed) * hill(heading * input.y, grid) - walk) * glide
         spin += (input.x * config.bodyTurnRate / weight.squareRoot() - spin) * ease
 
         // Dönəndə tiyənin ucu ən uzağa gedir, alt-addım ona görə seçilir.
@@ -141,6 +142,14 @@ struct Shovel {
             if isDown { sweep(on: grid, travel: travel / Float(count)) }
         }
         contact.speed = length(position - start) / dt
+    }
+
+    private func isOnIce(_ grid: SnowGrid) -> Bool { grid.freeIndex(at: position).map { grid.slick[$0] } ?? false }
+
+    /// Yamacda yuxarı ağır, aşağı yüngül gedilir.
+    private func hill(_ way: SIMD2<Float>, _ grid: SnowGrid) -> Float {
+        let far = length(way)
+        return far > 1e-4 ? 1 + 0.9 * grid.config.downhill * way.y / far : 1
     }
 
     private func stands(_ p: SIMD2<Float>, _ h: SIMD2<Float>, _ grid: SnowGrid) -> Bool {
@@ -241,7 +250,7 @@ struct Shovel {
         }
         let cell = config.cellSize
         for (i, p, across) in moves {
-            if grid.kind[i] == .fresh {
+            if grid.kind[i] == .fresh, grid.bonded[i] == 0 {
                 if !grid.disturbed[i] { contact.fresh += grid.thickness[i] * grid.cellArea }
             } else {
                 let freed = grid.loosen(i, travel: travel) * grid.cellArea

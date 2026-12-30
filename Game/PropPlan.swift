@@ -21,11 +21,13 @@ struct PropPlacement: Sendable {
     /// y oxu ətrafında dönüş, radian.
     let yaw: Float
     let scale: SIMD3<Float>
+    /// Yamacda ağac və hasar şaquli qalır, yer isə maildir: x oxu ətrafında dönüş, radian.
+    var lean: Float = 0
 
     var ground: SIMD2<Float> { [position.x, position.z] }
 
     var matrix: simd_float4x4 {
-        let turn = simd_float4x4(simd_quatf(angle: yaw, axis: [0, 1, 0]))
+        let turn = simd_float4x4(simd_quatf(angle: -lean, axis: [1, 0, 0]) * simd_quatf(angle: yaw, axis: [0, 1, 0]))
         var m = turn * simd_float4x4(diagonal: SIMD4(scale, 1))
         m.columns.3 = SIMD4(position, 1)
         return m
@@ -111,6 +113,14 @@ enum PropPlan {
                 x += number(1.8...3.4)
             }
         }
+        // Ev olmayan tərəflərdə meşə.
+        if layout.isWooded {
+            for side: Float in [-1, 1] {
+                for _ in 0..<26 { add(.tree, side * number(8.6...16), number(-24...20), size: 0.9...1.7) }
+                for _ in 0..<14 { add(.bush, side * number(7.6...12), number(-18...16), size: 0.7...1.3) }
+            }
+            for _ in 0..<16 { add(.tree, number(-9...9), -number(20.5...30), size: 1...1.8) }
+        }
         // Həyətdən görünən ağaclar.
         add(.tree, b.minX - 2.2, -0.9, size: 0.8...1)
         add(.tree, b.minX - 4.0, 1.0, size: 1...1.2)
@@ -118,7 +128,7 @@ enum PropPlan {
 
         // Xəritənin öz binası, fənəri və ya əşyası duran yerdə heç nə bitmir.
         if !layout.buildings.isEmpty {
-            let taken = layout.buildings.map(\.footprint) + layout.fixtures.map(\.area)
+            let taken = (layout.buildings + (layout.scenery ?? [])).map(\.footprint) + layout.fixtures.map(\.area)
                 + layout.lamps.map { GroundRect(minX: $0.x, maxX: $0.x, minZ: $0.z, maxZ: $0.z) }
             let seats = layout.furniture.count
             all = all.enumerated().filter { i, prop in i < seats || !taken.contains { $0.expanded(by: prop.kind == .fence ? 0.1 : 0.45).contains(prop.ground) } }.map(\.element)
@@ -137,7 +147,8 @@ enum PropPlan {
         for house in layout.placedBuildings where house.turn == 0 || house.turn == 180 {
             if let y = house.eave { eave(x: house.x + (house.turn == 0 ? 0.27 : -0.27), y: y, from: house.z - 4.75, to: house.z + 4.75) }
         }
-        for (center, height) in Self.farHouses { eave(x: b.maxX + 3.2 - 0.27, y: height - 0.21, from: center - 4.7, to: center + 4.7) }
+        for (center, height) in layout.scenery == nil ? Self.farHouses : [] { eave(x: b.maxX + 3.2 - 0.27, y: height - 0.21, from: center - 4.7, to: center + 4.7) }
+        if layout.slope != 0 { for i in all.indices { all[i].lean = layout.slope * .pi / 180 } }
         return all
     }
 

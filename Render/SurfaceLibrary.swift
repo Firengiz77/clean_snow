@@ -22,9 +22,9 @@ enum SurfaceLibrary {
         case "snow": "snow"
         case "brick", "brick_dark": "brick"
         case "wood", "wood_old", "siding", "trim", "door_a", "door_b": "wood"
-        case "steel", "iron", "blade", "gold": "metal"
-        case "glove", "cuff", "sleeve", "cloth_red", "cloth_cream", "fur": "fabric"
-        case "stone", "plaster", "roof": "stone"
+        case "steel", "iron", "blade", "gold", "bronze": "metal"
+        case "glove", "cuff", "sleeve", "cloth_red", "cloth_cream", "cloth_green", "fur": "fabric"
+        case "stone", "plaster", "roof", "limestone", "plaster_white", "rock": "stone"
         case "bark", "birch": "bark"
         case "needles", "leaves": "leaf"
         default: nil
@@ -51,10 +51,11 @@ enum SurfaceLibrary {
         case "rubber": Finish(stains: "smooth", roughness: 1.3)
         case "steel": Finish(stains: "metal", roughness: 0.5, metallic: 1)
         case "gold": Finish(stains: "metal", roughness: 0.45, metallic: 1)
+        case "bronze": Finish(stains: "metal", roughness: 0.8, metallic: 0.8)
         case "leather": Finish(stains: "smooth", roughness: 0.9)
         case "paper": Finish(stains: "smooth", roughness: 1.2)
         case "bread": Finish(stains: "smooth", roughness: 1.1)
-        case "sign_blue", "sign_red": Finish(stains: "painted", roughness: 0.7, clearcoat: 0.2)
+        case "sign_blue", "sign_red", "sign_teal": Finish(stains: "painted", roughness: 0.7, clearcoat: 0.2)
         case "iron": Finish(stains: "metal", roughness: 0.75, metallic: 0.6)
         case "blade": Finish(stains: "blade", roughness: 0.85, metallic: 1)
         case "door_a", "door_b": Finish(stains: "painted", roughness: 0.6, clearcoat: 0.3)
@@ -81,16 +82,20 @@ enum SurfaceLibrary {
     }
 
     /// Bütün alt modellərin materiallarını addıma uyğunlaşdırır.
-    static func dress(_ entity: Entity, visualStep: Int, shade: String? = nil) {
+    static func dress(_ entity: Entity, visualStep: Int, shade: String? = nil, isDark: Bool = false) {
+        let isDark = isDark || entity.components.has(LightsOut.self)
         let shade = entity.components[BakedShade.self]?.texture ?? shade
         if var model = entity.components[ModelComponent.self] {
             let originals = entity.components[Originals.self] ?? Originals(materials: model.materials.map { ($0.name, $0) })
             entity.components.set(originals)
-            model.materials = originals.materials.map { dressed($0.material, name: $0.name, visualStep, shade) }
+            model.materials = originals.materials.map { isDark && Self.lights.contains($0.name ?? "") ? Self.unlitPane : dressed($0.material, name: $0.name, visualStep, shade) }
             entity.components.set(model)
         }
-        for child in entity.children { dress(child, visualStep: visualStep, shade: shade) }
+        for child in entity.children { dress(child, visualStep: visualStep, shade: shade, isDark: isDark) }
     }
+
+    private static let lights: Set<String> = ["window", "bulb", "curtain", "screen"]
+    private static let unlitPane = SimpleMaterial(color: UIColor(red: 0.05, green: 0.07, blue: 0.13, alpha: 1), roughness: 0.35, isMetallic: false)
 
     private static func dressed(_ original: any Material, name: String?, _ step: Int, _ shade: String?) -> any Material {
         guard step >= 4, let name, var material = original as? PhysicallyBasedMaterial else { return original }

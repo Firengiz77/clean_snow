@@ -150,7 +150,7 @@ struct SoundTests {
 
     @MainActor @Test func soundReturnsAfterInterruption() async throws {
         let engine = SoundEngine()
-        engine.setEnabled(true)
+        engine.setEnabled(effects: true, music: false)
         try #require(engine.isRunning)
         try await Task.sleep(for: .milliseconds(200))
         func post(_ type: UInt) {
@@ -166,5 +166,49 @@ struct SoundTests {
         post(0)
         try await wait(until: true)
         #expect(engine.isRunning)
+    }
+
+    /// Düymə: qısa, eşidilən və yarım saniyədən sonra sönən səs.
+    @Test func buttonTapIsShort() {
+        var a = SnowSynth(sampleRate: rate), b = SnowSynth(sampleRate: rate)
+        a.tap()
+        let tapped = render(&a, ShovelFeel(), seconds: 2), quiet = render(&b, ShovelFeel(), seconds: 2)
+        let start = 0..<Int(0.35 * rate), late = Int(1.5 * rate)..<Int(2 * rate)
+        #expect(rms(tapped[start]) > rms(quiet[start]) * 1.5 && rms(tapped[start]) > 0.01)
+        #expect(rms(tapped[late]) < 0.02 && tapped.allSatisfy { abs($0) < 0.6 })
+    }
+
+    /// Menyunun musiqisi: kəsilmir, dövrənin ucları birləşir, küy və sükut yoxdur, hər dəfə eynidir.
+    @Test func menuTuneLoopsSeamlessly() {
+        let tune = MenuTune()
+        for x in [tune.left, tune.right] {
+            #expect(x.count == MenuTune.length && x.allSatisfy { $0.isFinite && abs($0) <= 0.5001 })
+            #expect(rms(x) > 0.03)
+            // Dövrənin birləşdiyi yerdə sıçrayış ətrafdakı adi addımdan böyük deyil.
+            let steps = zip(x, x.dropFirst()).map { abs($1 - $0) }
+            #expect(abs(x[0] - x[x.count - 1]) <= (steps.max() ?? 0))
+            let bar = MenuTune.beat * 4, loud = (0..<MenuTune.bars).map { rms(x[($0 * bar)..<(($0 + 1) * bar)]) }
+            #expect((loud.min() ?? 0) > 0.3 * (loud.max() ?? 0), "\(loud)")
+            // Fırça və zənglər melodiyanı basmır: 3 kHz-dən yuxarı pay azdır.
+            let k = 1 - exp(-2 * Float.pi * 3000 / Float(MenuTune.rate))
+            var a: Float = 0, b: Float = 0
+            let high = x.map { v -> Float in a += (v - a) * k; b += (a - b) * k; return v - b }
+            #expect(pow(rms(high) / rms(x), 2) < 0.25)
+        }
+        #expect(rms(tune.left[..<48_000]) != rms(tune.right[..<48_000]))
+        #expect(MenuTune().left == tune.left)
+        if let folder = ProcessInfo.processInfo.environment["TUNE_OUT"] {
+            let data = zip(tune.left, tune.right).flatMap { [$0, $1] }.withUnsafeBytes { Data($0) }
+            try? data.write(to: URL(filePath: folder))
+        }
+    }
+
+    @Test @MainActor func musicAndEffectsAreSeparate() throws {
+        let defaults = try #require(UserDefaults(suiteName: "test-\(UUID().uuidString)"))
+        let settings = AppSettings(defaults: defaults)
+        #expect(settings.isMusicOn && settings.isSoundOn)
+        settings.isMusicOn = false
+        let again = AppSettings(defaults: defaults)
+        #expect(!again.isMusicOn && again.isSoundOn)
     }
 }

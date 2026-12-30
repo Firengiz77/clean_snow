@@ -48,7 +48,7 @@ struct ResultView: View {
         if let next {
             switch next.gate {
             case .open:
-                Button(action: next.go) { Text("Növbəti gecə").frame(maxWidth: .infinity) }
+                ChimeButton(action: next.go) { Text("Növbəti gecə").frame(maxWidth: .infinity) }
                     .buttonStyle(.borderedProminent)
                     .controlSize(.large)
             case .needsRespect(let amount):
@@ -57,8 +57,8 @@ struct ResultView: View {
             }
         }
         HStack {
-            Button(action: again) { Text("Yenidən").lineLimit(1).minimumScaleFactor(0.6).frame(maxWidth: .infinity) }
-            Button(action: menu) { Text("Menyu").lineLimit(1).minimumScaleFactor(0.6).frame(maxWidth: .infinity) }
+            ChimeButton(action: again) { Text("Yenidən").lineLimit(1).minimumScaleFactor(0.6).frame(maxWidth: .infinity) }
+            ChimeButton(action: menu) { Text("Menyu").lineLimit(1).minimumScaleFactor(0.6).frame(maxWidth: .infinity) }
         }
         .buttonStyle(.bordered)
         .controlSize(.large)

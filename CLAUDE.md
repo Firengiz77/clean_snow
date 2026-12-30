@@ -28,6 +28,7 @@ blender -b -P tools/blender/step3.py -- <şəkil qovluğu>   # ağac, kol, hasar
 blender -b -P tools/blender/step4.py                      # Resources/Textures: normal map və ləkə teksturaları
 blender -b -P tools/blender/gear.py -- <şəkil qovluğu>    # mağazadakı alətlər, qarüfürənin borusu və əlləri, itmiş əşyalar
 blender -b -P tools/blender/maps.py                      # xəritələrin öz modelləri: çörəkxana, məktəb, səbət, sürüşkən, qar adam
+blender -b -P tools/blender/town.py                      # gecə 4-10 xəritələrinin binaları və əşyaları; `-- - peaks,well` yalnız seçilənləri yaradır
 blender -b -P tools/blender/menu.py                      # ana menyunun əşyaları: başlıq lövhəsi, küçə lövhəsi, qaraj, qutu, poçt qutusu
 blender -b -P tools/blender/step8.py                      # Resources/Textures/sky_*: gecə və səhər HDRI-si (hesablanır, yüklənmir)
 blender -b -P tools/blender/icon.py                       # Resources/Assets.xcassets: ikon və açılış ekranı
@@ -47,7 +48,8 @@ Göyün keçidini dondurmaq üçün `-dawn 0.5`, istənilən yerdən baxmaq üç
 
 ## Gecələr
 
-- Gecələr `Resources/nights.json`-dadır (`Game/NightPlan.swift`). Xəritələr `Resources/maps.json`-dadır (`Game/StreetMap.swift`), hələ köçürülməyən küçələr `Game/StreetLayout.swift`-də. Yeni xəritəni `MapTests` yoxlayır: qar ayrılmış yerlərə sığır, tiyə hər xanaya çatır.
+- Gecələr `Resources/nights.json`-dadır (`Game/NightPlan.swift`). Xəritələr `Resources/maps.json`-dadır (`Game/StreetMap.swift`), hər gecənin öz xəritəsi var. Yeni xəritəni `MapTests` yoxlayır: qar ayrılmış yerlərə sığır, tiyə hər xanaya çatır.
+- Xəritənin çətinliyi JSON sahələridir: `cobble` + `stuck` (qar daşlara yapışır), `rinks` [x, z, rx, rz] (kürək buzda sürüşür), `slope` + `pull` (qar aşağı sürüşür), `shelters` (talvar altında qar azdır). `covers` yuxarıdan baxışda gizlənən damlardır, `scenery` xəritədən kənardakı binalar, `wooded` meşədir.
 - Fənərlərin yeri və rəngi hava teksturasının ikinci sətrindədir (`NightSky.lampPixels`, `Air.h`), ən çoxu dörd fənər.
 - İtmiş əşyalar yalnız `Reach`-in tapdığı yerdə gizlənir.
 - Bütün küçələrin ölçüsü 12 x 24 m qalmalıdır, `Air.h` və `Ground.metal` ona bağlıdır.
@@ -63,10 +65,13 @@ Tələlər: `.lit` `CustomMaterial`-da `clearcoat` yuvasının teksturası ağ o
 ## Ana menyu
 
 - Menyu 3D səhnədir: yerlər və kamera `Game/MenuStage.swift`-də (saf məntiq), görüntü `Render/MenuScene.swift`-də, görünməz düymələr `UI/MainMenuView.swift`-də. Əşya yerini dəyişəndə toxunma sahəsi də oradan hesablanır.
+- Bölmələr (`Game/MenuSection.swift`): kamera qaraja, qutuya, poçt qutusuna və ya gecələrin şəhərciyinə gedir, panel `UI/Boards.swift`-dəki lövhədir. Standart siyahı və ağ vərəq işlətmə. Alət və əşyaların hərəkəti, şəhərcik `Render/MenuExhibits.swift`-dədir. Şəkil üçün `-section tools|collection|settings|nights`.
+- Yeni düymə `ChimeButton` olmalıdır, səs ondan gəlir.
 - Gecədən əvvəl `GameSession.Phase.intro` xəritəni göstərir. Şəkil üçün: `-intro 0.35 -night 2`.
 
 ## Səs, qrafika səviyyəsi, buraxılış
 
+- Menyunun musiqisi `Audio/MenuTune.swift`-də notlardan hesablanır (fayl yoxdur), `SoundEngine.playMusic` onu oyuna girəndə yumşaq söndürür. Musiqi və effektlər ayrı ayardır (`music`, `sound`).
 - Qarın səsi davamlı küy olmamalıdır (şırıltı kimi eşidilir). `SnowSynth` onu dalğa ilə (`press`) gələn qısa dənələrdən (`crush`) qurur, stereodur. `SoundTests` 3 kHz-dən yuxarı payı yoxlayır.
 - `GraphicsQuality` yüngülləşdirməni, `QualityGovernor` avtomatik enməni idarə edir. Yeni ağır effekt aşağı səviyyədə yüngülləşməlidir. Sınamaq üçün `-quality low|medium|high|automatic`.
 - Ölçü: Sazlama → "Ölçü ekranda" və ya `-meter YES` (Release-də də işləyir). `-clean YES` mağaza şəkli üçün sazlama düyməsini gizlədir.

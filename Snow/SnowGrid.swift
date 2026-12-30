@@ -30,6 +30,8 @@ final class SnowGrid {
     private(set) var trail: [SIMD2<Float>]
     /// Maşın və divarlar: bura qar girmir.
     let blocked: [Bool]
+    /// Donmuş gölməçə: kürək sürüşür.
+    let slick: [Bool]
     /// Hələ sürüşə bilən sahə.
     private(set) var active: CellRect?
     /// Görüntünün hələ oxumadığı dəyişiklik.
@@ -43,7 +45,7 @@ final class SnowGrid {
     /// Gecə boyu göydən əlavə olunan qar, m³.
     private(set) var fallen: Double = 0
 
-    init(config: SnowConfig = SnowConfig(), isBlocked: (SIMD2<Float>) -> Bool = { _ in false }) {
+    init(config: SnowConfig = SnowConfig(), isBlocked: (SIMD2<Float>) -> Bool = { _ in false }, isSlick: (SIMD2<Float>) -> Bool = { _ in false }) {
         self.config = config
         columns = config.columns
         rows = config.rows
@@ -61,13 +63,14 @@ final class SnowGrid {
             }
         }
         blocked = mask
+        slick = (0..<count).map { isSlick(Self.center($0 % config.columns, $0 / config.columns, config)) }
     }
 
     /// Başqa alət: dişi və atma məsafəsi dəyişir, qarın özü və gecənin qalınlığı qalır.
     func adopt(_ tool: SnowConfig) {
         var new = tool
         (new.columns, new.rows, new.cellSize) = (config.columns, config.rows, config.cellSize)
-        (new.initialThickness, new.initialVariation) = (config.initialThickness, config.initialVariation)
+        (new.initialThickness, new.initialVariation, new.downhill) = (config.initialThickness, config.initialVariation, config.downhill)
         config = new
     }
 
@@ -106,17 +109,17 @@ final class SnowGrid {
 
     // MARK: Doldurma
 
-    /// `extra` başlanğıcda əlavə yığılan qardır, metr.
-    func fill(kind kindAt: (SIMD2<Float>) -> SnowKind = { _ in .fresh }, extra: (SIMD2<Float>) -> Float = { _ in 0 }) {
+    /// `depth` yerə görə qalınlığı dəyişir, `stuck` təzə qarın yerə yapışan alt qatıdır, metr.
+    func fill(kind kindAt: (SIMD2<Float>) -> SnowKind = { _ in .fresh }, depth: (Float, SIMD2<Float>) -> Float = { h, _ in h }, stuck: Float = 0) {
         for y in 0..<rows {
             for x in 0..<columns {
                 let i = y * columns + x
                 guard !blocked[i] else { continue }
                 let p = center(x, y)
                 let wave = sin(p.x * 1.7 + p.y * 0.6) * 0.6 + sin(p.y * 2.3 - p.x * 0.9) * 0.4
-                thickness[i] = max(0, config.initialThickness + config.initialVariation * wave) + extra(p)
+                thickness[i] = depth(max(0, config.initialThickness + config.initialVariation * wave), p)
                 kind[i] = kindAt(p)
-                bonded[i] = kind[i] == .fresh ? 0 : thickness[i]
+                bonded[i] = kind[i] == .fresh ? min(stuck, thickness[i]) : thickness[i]
             }
         }
         markChanged(CellRect(minX: 0, maxX: columns - 1, minY: 0, maxY: rows - 1))
@@ -277,6 +280,7 @@ final class SnowGrid {
         for _ in 0..<passes {
             guard let start = active, let r = clamped(start.expanded(1)) else { active = nil; return }
             let limit = config.stableSlope * config.cellSize
+            let lean = config.downhill * config.cellSize
             let rate = config.slideRate, epsilon = config.slideEpsilon
             var next: CellRect?
             // Hər keçiddə istiqamət dəyişir ki, qar bir tərəfə meyl etməsin.
@@ -285,8 +289,8 @@ final class SnowGrid {
             let hasWall = !wall.isEmpty
 
             thickness.withUnsafeMutableBufferPointer { h in
-                func flow(_ i: Int, _ j: Int, _ x: Int, _ y: Int) {
-                    let diff = h[i] - h[j]
+                func flow(_ i: Int, _ j: Int, _ x: Int, _ y: Int, _ lean: Float = 0) {
+                    let diff = h[i] - h[j] + lean
                     let excess = abs(diff) - limit
                     guard excess > epsilon, !blocked[i], !blocked[j] else { return }
                     if hasWall && (wall.contains(i) || wall.contains(j)) { return }
@@ -305,7 +309,7 @@ final class SnowGrid {
                         let x = flipX ? r.maxX - (sx - r.minX) : sx
                         let i = y * columns + x
                         if x + 1 < columns { flow(i, i + 1, x, y) }
-                        if y + 1 < rows { flow(i, i + columns, x, y) }
+                        if y + 1 < rows { flow(i, i + columns, x, y, lean) }
                     }
                 }
             }

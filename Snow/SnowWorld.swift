@@ -27,8 +27,10 @@ struct SnowWorld {
     private var random = SeededRandom(seed: 17)
 
     init(layout: StreetLayout, config: SnowConfig = SnowConfig()) {
-        grid = SnowGrid(config: config) { layout.isBlocked($0) }
-        grid.fill(kind: layout.snowKind, extra: layout.bank)
+        var config = config
+        config.downhill = layout.pull
+        grid = SnowGrid(config: config, isBlocked: layout.isBlocked, isSlick: layout.isSlick)
+        grid.fill(kind: layout.snowKind, depth: layout.depth, stuck: layout.stuck)
         dumps = layout.dumps
         shovel = Shovel(position: layout.shovelStart, config: config)
     }

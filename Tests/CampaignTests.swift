@@ -89,8 +89,8 @@ struct CampaignTests {
         #expect(plans.map(\.number) == Array(1...10))
         #expect(Set(plans.map(\.title)).count == 10 && Set(plans.map(\.news)).count == 10 && Set(plans.map(\.story.text)).count == 10)
         #expect(!plans[0].hard && !plans[0].ice && plans[1].hard && !plans[1].ice && plans[2].ice)
-        #expect(plans[3].street == .narrow && plans[8].wind == 1 && plans[8].fall > plans[5].fall && plans[6].crust)
-        #expect(plans.prefix(3).map(\.street) == [.quiet, .bakery, .school])
+        #expect(plans[5].fall > 0 && plans[6].crust && plans[7].layout.stuck > 0 && plans[8].layout.pull > 0 && plans[9].wind == 1 && plans[9].fall > plans[5].fall)
+        #expect(Set(plans.map(\.street)).count == 10 && plans.allSatisfy { StreetMap.all[$0.street] != nil })
         // Kolleksiya on gecəyə tam yığılır, nişan yalnız sonda çıxır.
         #expect(Set(plans.flatMap(\.items)) == Set(LostItemKind.allCases))
         #expect(plans.filter { $0.items.contains(.badge) }.map(\.number) == [10])
@@ -171,7 +171,9 @@ struct CampaignTests {
         for (i, a) in solid.enumerated() {
             #expect(a.minX >= layout.bounds.minX && a.maxX <= layout.bounds.maxX && a.minZ >= layout.bounds.minZ && a.maxZ <= layout.bounds.maxZ)
             for b in solid[(i + 1)...] { #expect(min(a.maxX, b.maxX) <= max(a.minX, b.minX) || min(a.maxZ, b.maxZ) <= max(a.minZ, b.minZ)) }
-            for zone in layout.doors + layout.dumps { #expect(min(a.maxX, zone.maxX) <= max(a.minX, zone.minX) || min(a.maxZ, zone.maxZ) <= max(a.minZ, zone.minZ)) }
+            // Ortadakı bağda ağac qar yerinin içindədir.
+            let isInDump = layout.fixtures.contains { $0.area == a }
+            for zone in layout.doors + (isInDump ? [] : layout.dumps) { #expect(min(a.maxX, zone.maxX) <= max(a.minX, zone.minX) || min(a.maxZ, zone.maxZ) <= max(a.minZ, zone.minZ)) }
         }
         // Hər alət başlanğıc yerə sığır, səhər adamlar yol tapır, əşyalar əlçatan yerdədir.
         for tool in Tool.allCases {
@@ -207,45 +209,107 @@ struct CampaignTests {
         let plan = try NightPlan.load()[number - 1], s = GameSession(plan: plan)
         s.isFirstPerson = true
         s.startNight(seed: 3)
-        let before = s.totalSnow, layout = s.layout, road = layout.road, right = layout.dumps[0].minX + 1.4
-        func go(_ to: SIMD2<Float>, raised: Bool, limit: Float) {
-            s.isShovelRaised = raised
-            var time: Float = 0
-            while s.phase == .playing, time < limit, distance(s.world.shovel.position, to) > 0.45 {
-                let shovel = s.world.shovel, d = to - shovel.body, h = shovel.heading
-                let angle = atan2(h.x * d.y - h.y * d.x, dot(h, d))
-                s.steer([angle * 2, abs(angle) < 0.5 ? 1 : 0])
-                s.update(dt: 1 / 30)
-                time += 1 / 30
-            }
-            s.steer([0, -1])
-            for _ in 0..<12 { s.update(dt: 1 / 30) }
-        }
-        func car(_ z: Float, isRight: Bool) -> GroundRect? {
-            layout.cars.first { ($0.center.x > road.center.x) == isRight && z > $0.minZ - 0.85 && z < $0.maxZ + 0.85 }
-        }
-        // Dar döngədə qar yalnız ortadan çıxır: əvvəl uclardan ortaya, sonra yanlara.
-        while plan.street == .bakery, s.phase == .playing {
-            for x in [-2.5, -1.4, -0.3] as [Float] { go([x, 10.6], raised: true, limit: 8); go([x, 0.8], raised: false, limit: 7) }
-            for x in [0.7, 1.7, 2.7] as [Float] { go([0.7, 0], raised: true, limit: 5); go([x, -10.4], raised: true, limit: 8); go([x, -0.8], raised: false, limit: 7) }
-            for z in [1.8, 0.7, -0.5, -1.7] as [Float] { go([-1.5, z], raised: true, limit: 5); go([4.8, z], raised: false, limit: 5) }
-        }
-        var up = true
-        while s.phase == .playing {
-            for i in 0..<17 where s.phase == .playing {
-                let z = (10.8 - Float(i) * 1.35) * (up ? 1 : -1)
-                switch (car(z, isRight: false), car(z, isRight: true)) {
-                case (nil, nil): go([road.minX + 1.2, z], raised: true, limit: 3); go([right, z], raised: false, limit: 5)
-                case (nil, let r?): go([r.minX - 1.4, z], raised: true, limit: 3); go([layout.sidewalk.minX + 0.9, z], raised: false, limit: 3)
-                case (let l?, nil): go([l.maxX + 0.9, z], raised: true, limit: 3); go([right, z], raised: false, limit: 5)
-                case (_?, let r?): go([r.minX - 1.2, z - 1.2 * (up ? 1 : -1)], raised: false, limit: 2)
-                }
-            }
-            up.toggle()
-        }
+        let before = s.totalSnow
+        SweepBot(s).play()
         print("NIGHT \(number) faiz \(s.percent) hədlər \(plan.walkingStars)")
         #expect(s.percent >= plan.walkingStars[0])
         #expect(abs(s.totalSnow - s.world.grid.fallen - before) / before < 0.002)
+    }
+}
+
+/// Xəritəni tanımayan sadə oyunçu: vaxtına görə ən çox qar aparan yolu seçir və qarı ən yaxın qar yerinə itələyir.
+@MainActor
+private struct SweepBot {
+    private let s: GameSession
+    private let step: Float = 0.5
+    private let nx = 24, nz = 48
+    /// Kürəyin sığdığı nöqtələr və onlardan qar yerinə gedən növbəti nöqtə.
+    private var open: [Bool]
+    private var next: [Int]
+    private var far: [Float]
+
+    init(_ session: GameSession) {
+        s = session
+        let grid = session.world.grid, layout = session.layout, n = nx * nz
+        (open, next, far) = ([], [Int](repeating: -1, count: n), [Float](repeating: .infinity, count: n))
+        let points = (0..<n).map(point)
+        open = points.map { p in
+            (0..<12).allSatisfy { k in grid.freeIndex(at: p + SIMD2(cos(Float(k) * .pi / 6), sin(Float(k) * .pi / 6)) * 0.86) != nil } && grid.freeIndex(at: p) != nil
+        }
+        // Qar yerinin içi: kənardan ən azı 0,7 m içəri, kürəyin tam sığması vacib deyil.
+        for i in 0..<n where layout.dumps.contains(where: { $0.contains(points[i]) }) && grid.freeIndex(at: points[i]) != nil { far[i] = 0 }
+        spread(&far, &next, through: { open[$0] })
+    }
+
+    private func point(_ i: Int) -> SIMD2<Float> { [-6 + (Float(i % nx) + 0.5) * step, -12 + (Float(i / nx) + 0.5) * step] }
+
+    private func node(_ p: SIMD2<Float>) -> Int { min(max(Int((p.y + 12) / step), 0), nz - 1) * nx + min(max(Int((p.x + 6) / step), 0), nx - 1) }
+
+    /// Başlanğıc nöqtələrdən (far = 0) bütün açıq yerlərə məsafə.
+    private func spread(_ far: inout [Float], _ next: inout [Int], through isOpen: (Int) -> Bool) {
+        var queue = far.indices.filter { far[$0] == 0 }
+        while !queue.isEmpty {
+            queue.sort { far[$0] > far[$1] }
+            let i = queue.removeLast(), x = i % nx, z = i / nx
+            for dz in -1...1 { for dx in -1...1 where dx != 0 || dz != 0 {
+                let a = x + dx, b = z + dz, j = b * nx + a
+                guard a >= 0, a < nx, b >= 0, b < nz, isOpen(j) else { continue }
+                let d = far[i] + step * (dx != 0 && dz != 0 ? 1.414 : 1)
+                if d < far[j] - 0.001 { far[j] = d; next[j] = i; if !queue.contains(j) { queue.append(j) } }
+            } }
+        }
+    }
+
+    private func go(_ to: SIMD2<Float>, raised: Bool, limit: Float, near: Float = 0.5) {
+        s.isShovelRaised = raised
+        var time: Float = 0
+        while s.phase == .playing, time < limit, distance(s.world.shovel.position, to) > near {
+            let shovel = s.world.shovel, d = to - shovel.body, h = shovel.heading
+            let angle = atan2(h.x * d.y - h.y * d.x, dot(h, d))
+            s.steer([angle * 2, abs(angle) < 0.5 ? 1 : abs(angle) > 2.2 && raised ? -0.6 : 0])
+            s.update(dt: 1 / 30)
+            time += 1 / 30
+        }
+    }
+
+    func play() {
+        var banned: [Int: Int] = [:], round = 0
+        while s.phase == .playing {
+            round += 1
+            let grid = s.world.grid, here = node(s.world.shovel.body)
+            // Yolun hər nöqtəsində kürəyin apara biləcəyi qar.
+            let snow = (0..<nx * nz).map { i -> Float in
+                let p = point(i)
+                guard s.layout.isRoad(p) || s.layout.doors.contains(where: { $0.contains(p) }) else { return 0 }
+                var sum: Float = 0
+                for dx in -1...1 { for dz in -1...1 { let h = grid.thickness(at: p + [Float(dx) * 0.5, Float(dz) * 0.5]); sum += h > grid.config.clearThickness ? min(h, 0.3) : 0 } }
+                return sum / 9
+            }
+            var walk = [Float](repeating: .infinity, count: nx * nz), back = [Int](repeating: -1, count: nx * nz)
+            walk[here] = 0
+            spread(&walk, &back, through: { open[$0] })
+            var best = -1, score: Float = 0
+            for i in 0..<nx * nz where open[i] && far[i].isFinite && far[i] > 0 && walk[i].isFinite && banned[i, default: 0] < round {
+                var sum: Float = 0, k = i
+                while k >= 0, far[k] > 0 { sum += snow[k]; k = next[k] }
+                let value = sum / (walk[i] / 4 + far[i] / 2.2 + 1.6)
+                if value > score { (best, score) = (i, value) }
+            }
+            guard best >= 0 else { go(point(here) + [0.1, 0], raised: true, limit: 0.5); continue }
+            banned[best] = round + 6
+            var way: [Int] = [], k = best
+            while k >= 0, k != here { way.append(k); k = back[k] }
+            for k in way.reversed().enumerated().filter({ $0.offset % 2 == 1 }).map(\.element) + [best] { go(point(k), raised: true, limit: 1.5, near: 0.8) }
+            k = best
+            var line: [Int] = []
+            while k >= 0 { line.append(k); k = next[k] }
+            for k in line.enumerated().filter({ $0.offset % 2 == 1 }).map(\.element) + [line[line.count - 1]] { go(point(k), raised: false, limit: 1.6) }
+            // Qar yerinin içinə bir az da itələyir, sonra geri çəkilir.
+            let end = s.world.shovel
+            go(end.position + end.heading * 0.6, raised: false, limit: 0.5, near: 0.1)
+            s.steer([0, -1])
+            for _ in 0..<12 { s.update(dt: 1 / 30) }
+        }
     }
 }
 
@@ -418,7 +482,7 @@ struct ToolTests {
         (p.tools, p.knowsBasics) = ([.shovel, .breaker], true)
         try? store.save(p)
         let campaign = Campaign(store: store), s = GameSession()
-        campaign.start(s)
+        campaign.start(s, showsIntro: false)
         #expect(!campaign.swap(to: .blower, in: s) && s.tool == .shovel)
         #expect(campaign.swap(to: .breaker, in: s) && s.tool == .breaker && store.load().tool == .breaker)
         campaign.start(s)   // "Yenidən"

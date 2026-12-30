@@ -17,7 +17,7 @@ struct RootView: View {
                 .ignoresSafeArea()
             switch session.phase {
             case .menu:
-                MainMenuView(campaign: campaign, state: menu, start: { menu.showsNights = false; campaign.start(session) }, openSettings: { showsSettings = true })
+                MainMenuView(campaign: campaign, state: menu, settings: settings) { menu.section = nil; campaign.start(session) }
                     .onAppear(perform: preview)
                     .onChange(of: campaign.selected, preview)
             case .intro: if !session.isPaused || isHeld { IntroView(plan: session.plan, skip: session.skipIntro) }
@@ -28,7 +28,9 @@ struct RootView: View {
             if session.isPaused, !isHeld, !showsSettings, !showsDebug {
                 PauseView(resume: session.resume, quit: session.quit)
             }
+            if showsSettings { SettingsOverlay(settings: settings) { showsSettings = false } }
         }
+        .environment(\.chime) { menu.taps += 1 }
         .preferredColorScheme(.dark)
         .tint(.cyan)
         .statusBarHidden()
@@ -41,7 +43,6 @@ struct RootView: View {
         .onChange(of: session.tutorial?.step) { old, step in
             if old != nil, step == nil, session.phase == .playing || session.phase == .morning { campaign.learnedBasics() }
         }
-        .sheet(isPresented: $showsSettings) { SettingsView(settings: settings) }
         .sheet(isPresented: $showsDebug) { DebugMenuView(settings: settings, meter: meter) }
     }
 

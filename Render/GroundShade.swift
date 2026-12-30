@@ -70,9 +70,10 @@ extension GroundShade {
         }
         var all = layout.houses.map { Occluder(area: $0, top: StreetLayout.houseHeight) }
         all += layout.fixtures.map { Occluder(area: $0.area, top: min($0.height, 1.5)) }
+        for b in layout.scenery ?? [] where b.model != "peaks" { all.append(Occluder(area: b.footprint, top: 3)) }
         // Maşının altı: gövdə yerdən qalxıb, işıq kənardan bir az girir.
         all += layout.cars.map { Occluder(area: $0, base: 0.2, top: 0.95) }
-        all += PropPlan.farHouses.map { z, height in
+        all += (layout.scenery == nil ? PropPlan.farHouses : []).map { z, height in
             Occluder(area: GroundRect(minX: layout.bounds.maxX + 3.2, maxX: layout.bounds.maxX + 8.4, minZ: z - 4.8, maxZ: z + 4.8), top: height)
         }
         all += lamps.map { post($0, 0.12, top: 1.2) }

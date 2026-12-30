@@ -9,6 +9,10 @@ private final class SoundParameters: Sendable {
     private let on = Atomic<Bool>(false)
     private let thud = Atomic<Bool>(false)
     private let settle = Atomic<UInt32>(0)
+    private let tap = Atomic<Bool>(false)
+
+    func requestTap() { tap.store(true, ordering: .relaxed) }
+    func takeTap() -> Bool { tap.exchange(false, ordering: .relaxed) }
 
     func requestSettle(_ amount: Float) { settle.store(amount.bitPattern, ordering: .relaxed) }
     func takeSettle() -> Float { Float(bitPattern: settle.exchange(0, ordering: .relaxed)) }
@@ -53,6 +57,12 @@ final class SoundEngine {
     private var observers: [Task<Void, Never>] = []
     /// Oyunun səs istədiyi vəziyyət. Zəngdən sonra bərpa buna baxır.
     private var wantsSound = false
+    private var wantsMusic = false
+    /// Menyunun melodiyası bir dəfə, arxa planda hesablanır.
+    private var tune: AVAudioPCMBuffer?
+    private var tuneTask: Task<Void, Never>?
+    private var player: AVAudioPlayerNode?
+    private var musicLevel: Float = 0
 
     var isRunning: Bool { engine?.isRunning ?? false }
 
@@ -66,10 +76,45 @@ final class SoundEngine {
 
     deinit { observers.forEach { $0.cancel() } }
 
-    func setEnabled(_ enabled: Bool) {
-        wantsSound = enabled
-        parameters.setOn(enabled)
-        if enabled { start() }
+    func setEnabled(effects: Bool, music: Bool) {
+        wantsSound = effects || music
+        wantsMusic = music
+        parameters.setOn(effects)
+        if wantsSound { resume() }
+    }
+
+    func tap() { parameters.requestTap() }
+
+    /// Hər kadrda çağırılır: musiqi menyuda yumşaq açılır, oyuna girəndə yumşaq sönür.
+    func playMusic(_ isMenu: Bool, dt: Float) {
+        let isOn = isMenu && wantsMusic
+        if isOn, tune == nil, tuneTask == nil {
+            tuneTask = Task { [weak self] in
+                let made = await Task.detached(priority: .utility) { MenuTune() }.value
+                self?.tune = Self.buffer(made)
+            }
+        }
+        // Ayardan söndürüləndə gözlətmir.
+        musicLevel = isOn ? min(musicLevel + dt / 2, 1) : max(musicLevel - dt / (wantsMusic ? 2.5 : 0.3), 0)
+        guard let player, let tune, isRunning else { return }
+        player.volume = musicLevel * musicLevel * Self.musicVolume
+        if musicLevel > 0, !player.isPlaying {
+            if !isScheduled { player.scheduleBuffer(tune, at: nil, options: .loops); isScheduled = true }
+            player.play()
+        } else if musicLevel == 0, player.isPlaying {
+            player.pause()
+        }
+    }
+
+    private static let musicVolume: Float = 0.8
+    private var isScheduled = false
+
+    private static func buffer(_ tune: MenuTune) -> AVAudioPCMBuffer? {
+        guard let format = AVAudioFormat(standardFormatWithSampleRate: Double(MenuTune.rate), channels: 2),
+              let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(MenuTune.length)), let out = buffer.floatChannelData else { return nil }
+        buffer.frameLength = buffer.frameCapacity
+        for (i, side) in [tune.left, tune.right].enumerated() { side.withUnsafeBufferPointer { out[i].update(from: $0.baseAddress!, count: MenuTune.length) } }
+        return buffer
     }
 
     func update(_ feel: ShovelFeel) { parameters.store(feel) }
@@ -102,7 +147,7 @@ final class SoundEngine {
 
     private func rebuild() {
         engine?.stop()
-        engine = nil
+        (engine, player, isScheduled) = (nil, nil, false)
         resume()
     }
 
@@ -130,6 +175,12 @@ final class SoundEngine {
             engine.attach(node)
             engine.connect(node, to: engine.mainMixerNode, format: format)
         }
+        if let format = AVAudioFormat(standardFormatWithSampleRate: Double(MenuTune.rate), channels: 2) {
+            let player = AVAudioPlayerNode()
+            engine.attach(player)
+            engine.connect(player, to: engine.mainMixerNode, format: format)
+            (self.player, isScheduled) = (player, false)
+        }
         engine.prepare()
         return engine
     }
@@ -138,6 +189,7 @@ final class SoundEngine {
     private nonisolated static func makeNode(format: AVAudioFormat, parameters: SoundParameters) -> AVAudioSourceNode {
         var synth = SnowSynth(sampleRate: format.sampleRate, seed: UInt32.random(in: 1...UInt32.max))
         return AVAudioSourceNode(format: format) { _, _, _, list in
+            if parameters.takeTap() { synth.tap() }
             if parameters.takeThud() { synth.thud() }
             let settled = parameters.takeSettle()
             if settled > 0 { synth.settle(settled) }

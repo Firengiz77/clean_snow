@@ -15,7 +15,7 @@ struct HUDView: View {
                 Text(session.clockText).accessibilityLabel("Saat \(session.clockText)").accessibilityIdentifier("clock")
                 Spacer()
                 Text("\(session.percent)%").accessibilityLabel("Təmizlənib: \(session.percent)%").accessibilityIdentifier("percent")
-                Button(action: openSettings) { Image(systemName: "pause.fill").frame(width: 40, height: 40) }
+                ChimeButton(action: openSettings) { Image(systemName: "pause.fill").frame(width: 40, height: 40) }
                     .accessibilityLabel("Fasilə və ayarlar")
                 #if DEBUG
                 // `-clean YES`: mağaza şəkillərində sazlama düyməsi görünmür.
@@ -124,7 +124,7 @@ private struct ToolPicker: View {
                 HStack {
                     Text("Alət seç").font(.headline).accessibilityAddTraits(.isHeader)
                     Spacer()
-                    Button(action: session.stopChoosing) { Image(systemName: "xmark").frame(width: 44, height: 44) }
+                    ChimeButton(action: session.stopChoosing) { Image(systemName: "xmark").frame(width: 44, height: 44) }
                         .accessibilityLabel("Siyahını bağla")
                 }
                 ToolRow(progress: campaign.progress, current: session.tool) { tool in
@@ -169,9 +169,9 @@ private struct ItemCard: View {
         VStack(spacing: 10) {
             Label("Tapıldı: \(item.kind.name)", systemImage: item.kind.symbol).font(.headline).accessibilityAddTraits(.isHeader)
             HStack {
-                Button { decide(false) } label: { Text("Qaytar (+\(item.kind.respect) hörmət)").frame(maxWidth: .infinity) }
+                ChimeButton { decide(false) } label: { Text("Qaytar (+\(item.kind.respect) hörmət)").frame(maxWidth: .infinity) }
                     .buttonStyle(.borderedProminent)
-                Button { decide(true) } label: { Text("Sat (+\(item.kind.price) ₼)").frame(maxWidth: .infinity) }
+                ChimeButton { decide(true) } label: { Text("Sat (+\(item.kind.price) ₼)").frame(maxWidth: .infinity) }
                     .buttonStyle(.bordered)
             }
             .font(.subheadline)

@@ -45,7 +45,7 @@ struct SurfaceTests {
     @Test func groundShaderLoads() throws {
         let map = try #require(SnowColorMap(grid: SnowWorld(layout: layout).grid, layout: layout))
         let shade = try #require(StreetScene.shadeTexture(layout))
-        let ground = try #require(GroundMaterial(map: map, shade: shade))
+        let ground = try #require(GroundMaterial(map: map, shade: shade, isCobbled: false))
         #expect(ground.street(visualStep: 3, quality: .high) == nil && ground.street(visualStep: 4, quality: .high) != nil && ground.yard(visualStep: 4) != nil)
     }
 

@@ -35,6 +35,20 @@ struct RoadBend: Sendable {
     }
 }
 
+/// Ellips formalı gölməçə.
+struct Pond: Sendable {
+    let center: SIMD2<Float>
+    let radius: SIMD2<Float>
+
+    func contains(_ p: SIMD2<Float>) -> Bool {
+        let q = (p - center) / radius
+        return dot(q, q) <= 1
+    }
+
+    /// Sahildən təxmini məsafə, metr: içəridə mənfi.
+    func shore(_ p: SIMD2<Float>) -> Float { (length((p - center) / radius) - 1) * min(radius.x, radius.y) }
+}
+
 /// Tək əşya: toqquşması var, modeli `Resources/Models3D`-dədir.
 struct Fixture: Sendable, Decodable {
     var model: String
@@ -53,7 +67,15 @@ struct Building: Sendable, Decodable {
 
     /// Modelin yerdə tutduğu sahə, metr: dərinlik və uzunluq.
     var footprint: GroundRect {
-        let size: SIMD2<Float> = model == "school" ? [7.1, 12.2] : [5.6, 9.8]
+        let size: SIMD2<Float> = switch model {
+        case "school", "hospital", "town_hall": [7.1, 12.2]
+        case "fuel_shop": [4.5, 9.8]
+        case "house_stone_a", "house_stone_b": [5, 9.8]
+        case "chalet_a", "chalet_b": [4.7, 5.3]
+        case "market_gate": [0.6, 7.6]
+        case "peaks": [1, 1]
+        default: [5.6, 9.8]
+        }
         let a = turn * .pi / 180, back = SIMD2<Float>(-cos(a), sin(a))
         let c = SIMD2(x, z) + back * size.x / 2
         let half = abs(cos(a)) > 0.7 ? size / 2 : SIMD2(size.y, size.x) / 2
@@ -77,13 +99,15 @@ struct StreetLamp: Sendable, Decodable, Equatable {
     var turn: Float
     /// false: dirəksiz işıq, məsələn vitrin.
     var hasPost: Bool
+    /// Dirəksiz işığın hündürlüyü, verilməyibsə 1,8 m.
+    var y: Float?
 
     static let reach: Float = 1.1
     /// Bundan çox fənər dumanda hesablanmır.
     static let limit = 4
 
     var head: SIMD3<Float> {
-        guard hasPost else { return [x, 1.8, z] }
+        guard hasPost else { return [x, y ?? 1.8, z] }
         let a = turn * .pi / 180
         return [x + cos(a) * Self.reach, 3.8, z - sin(a) * Self.reach]
     }
@@ -102,7 +126,7 @@ struct MapLight: Sendable, Decodable, Equatable {
     var sky: Float = 0
 }
 
-/// `Resources/maps.json`-dakı bir xəritə. Düzbucaqlılar [minX, maxX, minZ, maxZ], nöqtələr [x, z], metr.
+/// `Resources/maps.json`-dakı bir xəritə. Düzbucaqlılar [minX, maxX, minZ, maxZ], nöqtələr [x, z], metr. `rinks` [x, z, eninə radius, uzununa radius].
 struct StreetMap: Sendable, Decodable {
     struct Seat: Sendable, Decodable {
         var kind: PropKind
@@ -117,7 +141,7 @@ struct StreetMap: Sendable, Decodable {
     var layout: StreetLayout
 
     private enum Key: String, CodingKey {
-        case id, name, challenge, road, bend, bendWidth, sidewalk, cars, walls, doors, dumps, tyres, ice, start, furniture, fixtures, walks, buildings, lamps, light, marks
+        case id, name, challenge, road, bend, bendWidth, sidewalk, cars, walls, doors, dumps, tyres, ice, start, furniture, fixtures, walks, buildings, lamps, light, marks, cobble, stuck, rinks, slope, pull, shelters, covers, scenery, wooded
     }
 
     init(from decoder: any Decoder) throws {
@@ -144,6 +168,15 @@ struct StreetMap: Sendable, Decodable {
         layout.lamps = try c.decode([StreetLamp].self, forKey: .lamps)
         layout.light = try c.decode(MapLight.self, forKey: .light)
         layout.marks = try rects(.marks)
+        layout.isCobbled = try c.decodeIfPresent(Bool.self, forKey: .cobble) ?? false
+        layout.stuck = try c.decodeIfPresent(Float.self, forKey: .stuck) ?? 0
+        layout.rinks = (try c.decodeIfPresent([SIMD4<Float>].self, forKey: .rinks) ?? []).map { Pond(center: [$0.x, $0.y], radius: [$0.z, $0.w]) }
+        layout.slope = try c.decodeIfPresent(Float.self, forKey: .slope) ?? 0
+        layout.pull = try c.decodeIfPresent(Float.self, forKey: .pull) ?? 0
+        layout.shelters = try rects(.shelters)
+        layout.covers = try c.decodeIfPresent([Building].self, forKey: .covers) ?? []
+        layout.isWooded = try c.decodeIfPresent(Bool.self, forKey: .wooded) ?? false
+        layout.scenery = try c.decodeIfPresent([Building].self, forKey: .scenery)
     }
 
     static func load(from bundle: Bundle = .main) throws -> [StreetMap] {

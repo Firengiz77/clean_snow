@@ -73,6 +73,19 @@ static float hollow(texture2d<half> state, float2 uv, float thick, int rings) {
 /// Kölgə mavidir, boz deyil: qar çirkli görünmür.
 static float3 shaded(float3 color, float open) { return color * mix(float3(0.42, 0.47, 0.57), float3(1), open); }
 
+/// Daş döşəmə: xy mailliyi, z daşın tonu, w daşın üstü (0 aralıqdır). Uzaqda xırda naxış titrəməsin deyə sönür.
+static float4 cobbles(float2 p, float blur) {
+    float2 q = p / float2(0.21, 0.145);
+    q.x += 0.5 * fmod(abs(floor(q.y)), 2.0) + 0.06 * sin(q.y * 1.7);
+    float2 c = floor(q), f = q - c - 0.5;
+    f += (float2(hash(c + 5.3), hash(c + 9.1)) - 0.5) * 0.12;
+    float2 d = abs(f) * 2;
+    float edge = pow(pow(d.x, 5.0) + pow(d.y, 5.0), 0.2);
+    float top = 1 - smoothstep(0.72, 0.98, edge), sharp = 1 - smoothstep(0.03, 0.11, blur);
+    float2 lean = sign(f) * pow(d, 3.0) * smoothstep(0.3, 0.95, edge) * 1.1 + (float2(hash(c + 1.7), hash(c + 2.9)) - 0.5) * 0.25;
+    return float4(lean * sharp, mix(0.5, hash(c), sharp), mix(0.72, top, sharp));
+}
+
 /// VISUAL_STEP 11: buzun içindəki kiçik kristallar. Hər biri yalnız öz bucağından baxanda parlayır, ona görə yeriyəndə sayrışır.
 static float glint(float2 p, float3 toEye) {
     float2 q = p / 0.045, c = floor(q);
@@ -190,6 +203,21 @@ void streetSurface(realitykit::surface_parameters params) {
     float3 roadColor = under.rgb * (0.55 + 0.95 * stone.z) * mix(1.15, 0.55, wet);
     float roadRough = mix(0.55 - 0.15 * stone.z, 0.10, wet);
     road *= mix(1.0, 0.16, wet);
+    if (params.uniforms().custom_parameter().w > 0 && under.a < 0.5) {
+        float4 cobble = cobbles(p, max(length(dx.xz), length(dy.xz)));
+        road = cobble.xy + stone.xy * 0.35 + cut.xy * 0.4 * cuts;
+        roadColor = mix(float3(0.012, 0.012, 0.014), float3(0.105, 0.098, 0.092) * (0.6 + 0.8 * cobble.z) * (0.7 + 0.6 * stone.z), cobble.w);
+        roadRough = mix(0.8, mix(0.42, 0.14, wet), cobble.w);
+    }
+    // Donmuş gölməçə: tünd mavi buz, ağ çatlar.
+    float rink = smoothstep(0.10, 0.22, under.b - under.r) * (1 - under.a);
+    if (rink > 0) {
+        float3 deepIce = mix(float3(0.035, 0.12, 0.17), float3(0.09, 0.25, 0.33), blot);
+        deepIce = mix(deepIce, float3(0.60, 0.74, 0.82), saturate(frozen.z * 0.8));
+        roadColor = mix(roadColor, deepIce, rink);
+        roadRough = mix(roadRough, 0.06 + 0.3 * frozen.z, rink);
+        road = mix(road, frozen.xy * 0.5 + cut.xy * 0.5 * cuts, rink);
+    }
     // Kürək cızıqlarında nazik qar tozu qalır.
     float dust = cuts * smoothstep(0.62, 1.0, cut.z) * smoothstep(0.35, 0.7, cloud(p * 3.1 + 23)) * 0.5 * (1 - 0.8 * wet);
 

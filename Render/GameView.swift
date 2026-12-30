@@ -22,7 +22,7 @@ struct GameView: UIViewRepresentable {
         view.toolButton = toolButton
         view.isAccessibilityElement = isReachable
         view.accessibilityElementsHidden = !isReachable
-        view.setFeedback(sound: settings.isSoundOn, haptics: settings.isHapticsOn, isActive: isActive)
+        view.setFeedback(sound: settings.isSoundOn, music: settings.isMusicOn, haptics: settings.isHapticsOn, isActive: isActive)
     }
 }
 
@@ -40,6 +40,8 @@ final class StreetARView: ARView {
     private var glideFrom: ViewPose?
     private var glide: Float = 1
     private var shownPhase = GameSession.Phase.menu
+    private var shownSection: MenuStage.Section?
+    private var heardTaps = 0
     private var snowMap: SnowColorMap?
     private let sound = SoundEngine()
     private let haptics = HapticEngine()
@@ -169,8 +171,8 @@ final class StreetARView: ARView {
         if quality != appliedQuality { refresh() }
     }
 
-    func setFeedback(sound isSoundOn: Bool, haptics isHapticsOn: Bool, isActive: Bool) {
-        sound.setEnabled(isSoundOn && isActive)
+    func setFeedback(sound isSoundOn: Bool, music isMusicOn: Bool, haptics isHapticsOn: Bool, isActive: Bool) {
+        sound.setEnabled(effects: isSoundOn && isActive, music: isMusicOn && isActive)
         haptics.setEnabled(isHapticsOn && isActive)
         if isActive {
             sound.resume()
@@ -214,6 +216,12 @@ final class StreetARView: ARView {
         haptics.update(feel, dt: dt)
         if isPlaying, !shovel.isDown, carried > 0.12 { sound.settle(carried) }
         carried = isPlaying && shovel.isDown ? feel.load : 0
+        sound.playMusic(game.phase == .menu, dt: frameTime)
+        if menu.taps != heardTaps {
+            heardTaps = menu.taps
+            sound.tap()
+            haptics.tap(intensity: 0.4, sharpness: 0.5)
+        }
         if game.didRoofLand {
             sound.thud()
             haptics.tap(intensity: 0.9, sharpness: 0.1)
@@ -267,7 +275,7 @@ final class StreetARView: ARView {
         let isStill = UIAccessibility.isReduceMotionEnabled
         if game.phase == .menu {
             menuTime += isStill ? 0 : dt
-            now = MenuStage.pose(time: menuTime)
+            now = menu.shelf.section.map(MenuStage.pose(of:)) ?? MenuStage.pose(time: menuTime)
         } else if game.phase == .intro {
             let share = game.introTime / GameSession.introLength
             now = isStill ? MapTour.pose(0.5, layout: game.layout) : ViewPose.mix(MapTour.pose(min(share / 0.8, 1), layout: game.layout), now, MapTour.landing(share))
@@ -279,18 +287,24 @@ final class StreetARView: ARView {
             glideFrom = pose
             shownPhase = game.phase
         }
+        if game.phase == .menu, shownSection != menu.shelf.section {
+            (glide, glideFrom, shownSection) = (isStill ? 1 : 0, pose, menu.shelf.section)
+        }
         if glide < 1, let from = glideFrom {
-            glide = min(glide + dt / (game.phase == .playing ? 0.7 : 1.7), 1)
+            glide = min(glide + dt / (game.phase == .playing ? 0.7 : game.phase == .menu ? 1.1 : 1.7), 1)
             now = ViewPose.mix(from, now, glide * glide * (3 - 2 * glide))
         }
         // Menyunun əşyaları kamera onların üstündən keçəndən sonra yox olur.
         menuScene.root.isEnabled = game.phase == .menu || (game.phase == .intro && glide < 0.5)
+        street.hideBehind(menuScene.root.isEnabled)
         if menuScene.root.isEnabled {
             menuScene.pressed = menu.pressed
-            menuScene.update(dt: dt)
+            menuScene.shelf = menu.shelf
+            let isTownVisible = menu.shelf.section == .nights || (glide < 1 && menuScene.isTownVisible)
+            if menuScene.update(dt: dt, isStill: isStill, isTownVisible: isTownVisible) { street.sky.light(menuScene.root) }
         }
         pose = now
-        street.lowerWalls(game.phase == .menu ? 1 : t)
+        street.lowerWalls(game.phase == .menu ? 1 : game.phase == .intro ? max(t, 1 - MapTour.landing(game.introTime / GameSession.introLength)) : t)
         street.apply(now)
         #if DEBUG
         if let look = Self.fixedLook { street.apply(look) }
@@ -357,7 +371,7 @@ final class StreetARView: ARView {
     }
 
     private func wipeTitle(_ touch: UITouch) {
-        guard let p = title(under: touch) else { wipePoint = nil; return }
+        guard menu.shelf.section == nil, let p = title(under: touch) else { wipePoint = nil; return }
         if menuScene.wipe(from: wipePoint ?? p, to: p) { haptics.tap(intensity: 0.35, sharpness: 0.2) }
         wipePoint = p
     }

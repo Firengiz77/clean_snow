@@ -67,6 +67,9 @@ final class NightSky {
     }
 
     /// Günbəz həmişə gözün ətrafındadır, ona görə göyə yaxınlaşmaq olmur.
+    /// Yamacda üfüq yolla bir düz deyil. `slope` radian.
+    func lean(_ slope: Float) { dome.orientation = simd_quatf(angle: -slope, axis: [1, 0, 0]) }
+
     func follow(_ eye: SIMD3<Float>) { dome.position = eye }
 
     /// Xəritənin fənərləri dumanda parlayır, `exposure` isə göyün işığına əlavədir.

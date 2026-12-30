@@ -49,12 +49,16 @@ struct SnowSynth {
     private var strikeLeft = 0, strikeRing: Float = 0, strikeLow: Float = 0, strikePhase: (Float, Float) = (0, 0), strikeTone: Float = 1
     private var motor: Float = 0, motorPhase: Float = 0, motorSpeed: Float = 0, motorWobble: Float = 0, blow = Band()
     private var storm: Float = 0, howl = Band()
+    private var tapped = 0, tapEnv: Float = 0, tapGap = 0, tapBand = Band(), bellEnv: Float = 0, bellPhase: Float = 0
 
     /// Maşından düşən qarın boğuq səsi.
     mutating func thud() { fallen = 1 }
 
     /// Kürək qalxanda yığının yumşaq çökməsi. `amount` yükdür, 0...1.
     mutating func settle(_ amount: Float) { dropped = max(dropped, min(max(amount, 0), 1)) }
+
+    /// Düymə: qarın qısa xırtıltısı, ardınca balaca zəng.
+    mutating func tap() { (tapped, tapGap, bellEnv, bellPhase) = (4, 0, 1, 0) }
 
     init(sampleRate: Double, seed: UInt32 = 0x1234_5678) {
         rate = Float(sampleRate)
@@ -109,6 +113,7 @@ struct SnowSynth {
         let iceChance = (3 + 14 * goal.speed) / rate
         let smooth = 1 - exp(-2 * Float.pi * 6200 * goal.pitch.squareRoot() / rate)
 
+        let tapF = tone(1050), tapFade = exp(-1 / (0.011 * rate)), bellFade = exp(-1 / (0.22 * rate))
         let strikeFade = exp(-1 / (0.045 * rate)), lowFade = exp(-1 / (0.03 * rate)), blowF = tone(900), turn = 2 * Float.pi / rate
 
         for i in outLeft.indices {
@@ -212,10 +217,26 @@ struct SnowSynth {
                     + blow.next(noise, f: blowF, q: 1.0) * max(motor - 0.45, 0) * 0.75
             }
 
+            var click: Float = 0
+            if tapped > 0 || tapEnv > 0.001 || bellEnv > 0.001 {
+                if tapped > 0, tapGap <= 0 {
+                    tapEnv = 0.5 + 0.5 * random()
+                    tapGap = Int(rate * (0.012 + 0.014 * random()))
+                    tapped -= 1
+                }
+                tapGap -= 1
+                tapEnv *= tapFade
+                bellEnv *= bellFade
+                bellPhase = (bellPhase + turn * 1568).truncatingRemainder(dividingBy: 200 * .pi)
+                // Zəng qardan sonra açılır.
+                let ring = (sin(bellPhase) + 0.35 * sin(bellPhase * 2.76)) * bellEnv * (1 - bellEnv * bellEnv)
+                click = tapBand.next(noise * tapEnv, f: tapF, q: 0.7) * 0.5 + ring * 0.11
+            }
+
             storm += (goal.storm - storm) * masterRate * 0.2
             let gale = storm > 0.001 ? howl.next(noise, f: windTone * 1.6, q: 0.22) * windLevel * 0.16 * storm : 0
 
-            let common = drop + chop + engine * 0.42 + air * windLevel * (0.055 + 0.06 * storm) + gale
+            let common = drop + chop + click + engine * 0.42 + air * windLevel * (0.055 + 0.06 * storm) + gale
             let l = (soft.1 * 0.9 + common) * masterGain, r = (soft.3 * 0.9 + common) * masterGain
             outLeft[i] = l / (1 + abs(l))  // yumşaq məhdudlaşdırma
             outRight[i] = r / (1 + abs(r))

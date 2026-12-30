@@ -14,6 +14,8 @@ struct SnowConfig: Sendable {
     /// Qarın sürüşmədən dura bildiyi maili (hündürlük / məsafə).
     var stableSlope: Float = 1.1
     /// Bir keçiddə artıq qarın nə qədəri qonşuya axır (0...0.5).
+    /// Yamac: qar +z tərəfə bu qədər asan sürüşür, kürək yuxarı ağır, aşağı yüngül gedir. Xəritədən gəlir.
+    var downhill: Float = 0
     var slideRate: Float = 0.35
     var slideEpsilon: Float = 0.0005
     var slidePassesPerSubstep = 2

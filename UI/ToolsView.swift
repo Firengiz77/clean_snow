@@ -1,48 +1,35 @@
 import SwiftUI
 
-/// Mağaza: alət alınır və ələ götürülür.
-struct ToolsView: View {
+/// Qaraj: alət divardan seçilir, alınır və ələ götürülür.
+struct ToolsSection: View {
     let campaign: Campaign
+    let state: MenuState
+
+    private var tool: Tool { state.tool }
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(spacing: 12) {
-                    BalanceView(progress: campaign.progress)
-                    ForEach(Tool.allCases) { row($0) }
-                }
-                .padding()
-            }
-            .navigationTitle("Alətlər")
-            .navigationBarTitleDisplayMode(.inline)
-            .closeButton()
+        BoardDock(share: 0.4) {
+            Label(tool.name, systemImage: tool.symbol).font(.system(.title3, design: .rounded).bold())
+            Text(tool.detail).font(.system(.subheadline, design: .rounded)).foregroundStyle(Color.cream.opacity(0.85)).fixedSize(horizontal: false, vertical: true)
+            action
         }
     }
 
-    private func row(_ tool: Tool) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Label(tool.name, systemImage: tool.symbol).font(.headline)
-            Text(tool.detail).font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            action(tool)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(16)
-        .background(.quaternary.opacity(0.6), in: .rect(cornerRadius: 16))
-        .overlay { if campaign.progress.tool == tool { RoundedRectangle(cornerRadius: 16).stroke(.tint, lineWidth: 2) } }
-    }
-
-    @ViewBuilder private func action(_ tool: Tool) -> some View {
+    @ViewBuilder private var action: some View {
         switch campaign.progress.offer(tool) {
         case .owned where campaign.progress.tool == tool:
-            Label("Əlindədir", systemImage: "checkmark").foregroundStyle(.tint).frame(minHeight: 34)
+            Label("Əlindədir", systemImage: "checkmark").font(.system(.headline, design: .rounded)).foregroundStyle(Color.lamplight).frame(minHeight: 46)
         case .owned:
-            Button("Götür") { campaign.equip(tool) }.buttonStyle(.bordered).accessibilityLabel("\(tool.name): götür")
+            ChimeButton("Götür") { campaign.equip(tool) }.buttonStyle(BoardButton(isMain: true)).accessibilityLabel("\(tool.name): götür")
         case .affordable:
-            Button("Al: \(tool.price) ₼") { campaign.buy(tool) }.buttonStyle(.borderedProminent).accessibilityLabel("\(tool.name): \(tool.price) manata al")
+            ChimeButton("Al: \(tool.price) ₼") { campaign.buy(tool) }.buttonStyle(BoardButton(isMain: true)).accessibilityLabel("\(tool.name): \(tool.price) manata al")
         case .missing(let amount):
-            Text("\(tool.price) ₼ · daha \(amount) ₼ lazımdır").foregroundStyle(.orange).frame(minHeight: 34)
+            Text("\(tool.price) ₼ · daha \(amount) ₼ lazımdır").font(.system(.headline, design: .rounded)).foregroundStyle(Color.lamplight).frame(minHeight: 46)
         }
     }
+
+    /// Alətin altındakı yazı: adı, alınmayıbsa qiyməti.
+    static func tag(_ tool: Tool, _ progress: Progress) -> String { progress.tools.contains(tool) ? tool.name : "\(tool.name) · \(tool.price) ₼" }
 }
 
 /// Dörd alət yan-yana: menyuda və gecənin ortasında eyni görünür. Alınmamış alət kilidlidir.
@@ -62,7 +49,7 @@ struct ToolRow: View {
 
     private func tile(_ tool: Tool) -> some View {
         let isOwned = progress.tools.contains(tool), isCurrent = tool == current
-        return Button { pick(tool) } label: {
+        return ChimeButton { pick(tool) } label: {
             VStack(spacing: 4) {
                 Image(systemName: isOwned ? tool.symbol : "lock.fill").font(.title3).frame(height: 26)
                 Text(tool.name).font(.caption.bold())
@@ -85,65 +72,59 @@ struct ToolRow: View {
     }
 }
 
-struct CollectionView: View {
+/// Qutu: tapılan əşyanın hekayəsi, tapılmayanın yerində qar topası.
+struct CollectionSection: View {
     let progress: Progress
+    let state: MenuState
 
     private var known: Int { LostItemKind.allCases.count { progress.count($0) > 0 } }
 
     var body: some View {
-        NavigationStack {
-            List(LostItemKind.allCases, id: \.self) { kind in
-                let count = progress.count(kind)
-                HStack(spacing: 14) {
-                    Image(systemName: count > 0 ? kind.symbol : "questionmark").font(.title2).frame(width: 36)
-                        .foregroundStyle(count > 0 ? AnyShapeStyle(.tint) : AnyShapeStyle(.tertiary))
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(count > 0 ? kind.name : "Hələ qarın altındadır").font(.headline).foregroundStyle(count > 0 ? .primary : .secondary)
-                        if count > 0 { Text(kind.note).font(.subheadline).foregroundStyle(.secondary) }
-                    }
-                    Spacer(minLength: 0)
-                    if count > 1 { Text("×\(count)").monospacedDigit().foregroundStyle(.secondary) }
+        BoardDock(share: 0.4) {
+            Text("Tapılanlar \(known)/\(LostItemKind.allCases.count)").font(.system(.subheadline, design: .rounded).weight(.semibold)).foregroundStyle(Color.lamplight)
+                .accessibilityAddTraits(.isHeader)
+            if let kind = state.item, progress.count(kind) > 0 {
+                HStack(alignment: .firstTextBaseline) {
+                    Text(kind.name).font(.system(.title3, design: .rounded).bold())
+                    Spacer()
+                    if progress.count(kind) > 1 { Text("×\(progress.count(kind))").monospacedDigit().foregroundStyle(Color.cream.opacity(0.75)) }
                 }
-                .accessibilityElement(children: .combine)
+                Text(kind.note).fixedSize(horizontal: false, vertical: true)
+            } else if state.item != nil {
+                Text("Hələ qarın altındadır").font(.system(.title3, design: .rounded).bold())
+                Text("Bu əşya küçələrin birində itib. Qarı kürüyəndə qarşına çıxacaq.").fixedSize(horizontal: false, vertical: true)
+            } else {
+                Text(known == 0 ? "Qutu hələ boşdur. Qarın altından çıxan əşyalar bura yığılır." : "Hekayəsini oxumaq üçün əşyaya toxun.").fixedSize(horizontal: false, vertical: true)
             }
-            .navigationTitle("Tapılanlar \(known)/\(LostItemKind.allCases.count)")
-            .navigationBarTitleDisplayMode(.inline)
-            .closeButton()
         }
     }
 }
 
-struct StoryView: View {
+/// Ayaq izlərinin hekayəsi, oxunmuş gecələr ardıcıllıqla.
+struct StoryOverlay: View {
     let pages: [NightPlan]
     let total: Int
+    let close: () -> Void
 
     var body: some View {
-        NavigationStack {
+        VStack(spacing: 10) {
+            SectionBar(close: close) {
+                Text("Ayaq izləri \(pages.count)/\(total)").font(.system(.title2, design: .rounded).bold()).foregroundStyle(Color.cream).accessibilityAddTraits(.isHeader)
+            }
             ScrollView {
                 VStack(spacing: 12) {
                     ForEach(pages) { PageView(number: $0.number, page: $0.story) }
                     if pages.count < total {
-                        Text(pages.isEmpty ? "Qarda kiminsə izləri var. İlk gecəni bitir." : "İzlər davam edir…").foregroundStyle(.secondary).padding()
+                        Text(pages.isEmpty ? "Qarda kiminsə izləri var. İlk gecəni bitir." : "İzlər davam edir…").foregroundStyle(Color.cream.opacity(0.7)).padding()
                     }
                 }
-                .padding()
+                .font(.system(.body, design: .rounded))
+                .foregroundStyle(Color.cream)
+                .padding(14)
             }
-            .navigationTitle("Ayaq izləri \(pages.count)/\(total)")
-            .navigationBarTitleDisplayMode(.inline)
-            .closeButton()
         }
+        .background { Color.board.opacity(0.94).ignoresSafeArea() }
+        .accessibilityElement(children: .contain)
+        .accessibilityAddTraits(.isModal)
     }
-}
-
-/// Vərəqi bağlayan düymə: sürüşdürmə jesti olmadan da çıxmaq olur.
-private struct CloseButton: ViewModifier {
-    @Environment(\.dismiss) private var dismiss
-
-    func body(content: Content) -> some View {
-        content.toolbar { ToolbarItem(placement: .confirmationAction) { Button("Bağla") { dismiss() } } }
-    }
-}
-
-extension View {
-    func closeButton() -> some View { modifier(CloseButton()) }
 }

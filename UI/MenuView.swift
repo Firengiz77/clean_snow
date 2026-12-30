@@ -1,103 +1,73 @@
 import SwiftUI
 
-/// Gecə seçimi və hekayə. Ana menyudan açılır.
-struct NightsView: View {
+/// Gecələrin xəritəsi: seçilən evin gecəsi, qıfılı və hekayə. Evlərin özü səhnədədir.
+struct NightsSection: View {
     @Bindable var campaign: Campaign
     let start: () -> Void
-    let close: () -> Void
-    @State private var sheet: Sheet?
-
-    private enum Sheet: Identifiable { case story; var id: Self { self } }
+    let openStory: () -> Void
 
     private var plan: NightPlan { campaign.plan }
     private var gate: Progress.Gate { campaign.progress.gate(plan) }
 
     var body: some View {
-        FittingScroll {
-            VStack(spacing: 14) {
-                BalanceView(progress: campaign.progress)
-                Spacer(minLength: 0)
-                Text("Gecələr").font(.largeTitle.bold()).accessibilityAddTraits(.isHeader)
-                nights
-                card
-                Button(action: start) { Text("Gecəyə başla").frame(maxWidth: .infinity) }
-                    .buttonStyle(.borderedProminent)
-                    .disabled(gate != .open)
-                Spacer(minLength: 0)
-                HStack(spacing: 10) {
-                    tile("Hekayə", "book.fill") { sheet = .story }
-                    tile("Geri", "chevron.backward", action: close)
-                }
-                // Düymələr bir sıradadır: bundan iri yazı sığmır, adları VoiceOver oxuyur.
-                .dynamicTypeSize(...DynamicTypeSize.xxLarge)
-            }
-            .controlSize(.large)
-            .padding(20)
+        // Kiçik ekranda alətlər yığışır ki, evlər panelin altında qalmasın.
+        ViewThatFits(in: .vertical) {
+            Board { content(showsTools: true) }
+            Board { content(showsTools: false) }
+            ScrollView { Board { content(showsTools: false) } }.scrollIndicators(.hidden)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(.black.opacity(0.55))
-        .sheet(item: $sheet) { sheet in
-            switch sheet {
-            case .story: StoryView(pages: campaign.pages, total: campaign.plans.count)
-            }
-        }
+        .containerRelativeFrame(.vertical, alignment: .bottom) { height, _ in height * 0.46 }
+        .padding(.horizontal, 14)
+        .padding(.bottom, 10)
     }
 
-    private var nights: some View {
-        ScrollViewReader { reader in
-            ScrollView(.horizontal) {
-                HStack(spacing: 8) {
-                    ForEach(campaign.plans) { night in
-                        NightChip(plan: night, stars: campaign.progress.stars[night.number, default: 0],
-                                  isOpen: campaign.progress.gate(night) == .open, isSelected: night.number == campaign.selected) { campaign.selected = night.number }
-                    }
-                }
-                .padding(.vertical, 2)
-            }
-            .scrollIndicators(.hidden)
-            .onAppear { reader.scrollTo(campaign.selected, anchor: .center) }
+    @ViewBuilder private func content(showsTools: Bool) -> some View {
+        summary
+        if showsTools, gate == .open { ToolRow(progress: campaign.progress, current: campaign.progress.tool, pick: campaign.equip).tint(.lamplight) }
+        HStack(spacing: 10) {
+            ChimeButton(action: start) { Text("Gecəyə başla").frame(maxWidth: .infinity) }.buttonStyle(BoardButton(isMain: true)).disabled(gate != .open)
+            ChimeButton("Hekayə", action: openStory).buttonStyle(BoardButton())
         }
-    }
-
-    private var card: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            summary
-            if gate == .open { ToolRow(progress: campaign.progress, current: campaign.progress.tool, pick: campaign.equip) }
-        }
-        .padding(16)
-        .background(.ultraThinMaterial, in: .rect(cornerRadius: 18))
     }
 
     private var summary: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("Gecə \(plan.number) · \(plan.street.name)").font(.subheadline).foregroundStyle(.secondary)
-            Text(plan.title).font(.title2.bold())
-            Text(plan.news)
+        VStack(alignment: .leading, spacing: 5) {
+            Text("Gecə \(plan.number) · \(plan.title)").font(.system(.subheadline, design: .rounded).weight(.semibold)).foregroundStyle(Color.lamplight)
+            Text(plan.street.name).font(.system(.title3, design: .rounded).bold())
             switch gate {
-            case .open: EmptyView()
+            case .open: Text(plan.news).font(.system(.subheadline, design: .rounded)).foregroundStyle(Color.cream.opacity(0.85))
             case .needsNight(let number):
-                Label("Əvvəl \(number)-ci gecəni ən azı bir ulduzla bitir", systemImage: "lock.fill").foregroundStyle(.orange)
+                Label("Əvvəl \(number)-ci gecəni ən azı bir ulduzla bitir", systemImage: "lock.fill")
             case .needsRespect(let amount):
                 Label("Bu küçə \(amount) hörmətlə açılır, səndə \(campaign.progress.respect) var. Tapdığın əşyaları sahibinə qaytar.", systemImage: "lock.fill")
-                    .foregroundStyle(.orange)
             }
         }
         .fixedSize(horizontal: false, vertical: true)
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)
     }
+}
 
-    private func tile(_ title: String, _ symbol: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            VStack(spacing: 6) {
-                Image(systemName: symbol).font(.title3).frame(height: 24)
-                Text(title).font(.caption).lineLimit(1).minimumScaleFactor(0.7)
+/// Evin altındakı nişan: nömrə, ulduzlar və ya qıfıl.
+struct NightTag: View {
+    let plan: NightPlan
+    let stars: Int
+    let isOpen: Bool
+    let isSelected: Bool
+
+    var body: some View {
+        HStack(spacing: 3) {
+            Text("\(plan.number)").font(.system(size: 15, weight: .heavy, design: .rounded))
+            if isOpen {
+                ForEach(0..<3, id: \.self) { Image(systemName: $0 < stars ? "star.fill" : "star").font(.system(size: 9)) }
+            } else {
+                Image(systemName: "lock.fill").font(.system(size: 11))
             }
-            .frame(maxWidth: .infinity, minHeight: 58)
-            .background(.ultraThinMaterial, in: .rect(cornerRadius: 14))
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel(title)
+        .foregroundStyle(isSelected ? Color.board : stars > 0 ? Color.lamplight : Color.cream.opacity(isOpen ? 1 : 0.7))
+        .padding(.horizontal, 9)
+        .frame(height: 25)
+        .background(isSelected ? Color.lamplight : Color.board.opacity(0.88), in: .capsule)
     }
 }
 
@@ -118,34 +88,6 @@ struct BalanceView: View {
     }
 }
 
-private struct NightChip: View {
-    let plan: NightPlan
-    let stars: Int
-    let isOpen: Bool
-    let isSelected: Bool
-    let select: () -> Void
-
-    var body: some View {
-        Button(action: select) {
-            VStack(spacing: 4) {
-                if isOpen { Text("\(plan.number)").font(.title3.bold()) } else { Image(systemName: "lock.fill") }
-                HStack(spacing: 1) {
-                    ForEach(0..<3, id: \.self) { Image(systemName: $0 < stars ? "star.fill" : "star") }
-                }
-                .font(.system(size: 9))
-                .foregroundStyle(.yellow.opacity(isOpen ? 1 : 0.3))
-            }
-            .frame(width: 52, height: 54)
-            .background(isSelected ? AnyShapeStyle(.tint.opacity(0.45)) : AnyShapeStyle(.ultraThinMaterial), in: .rect(cornerRadius: 12))
-        }
-        .buttonStyle(.plain)
-        .dynamicTypeSize(...DynamicTypeSize.xLarge)
-        .id(plan.number)
-        .accessibilityLabel("Gecə \(plan.number), \(plan.title), \(isOpen ? "\(stars) ulduz" : "bağlıdır")")
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
-    }
-}
-
 struct PauseView: View {
     let resume: () -> Void
     let quit: () -> Void
@@ -153,8 +95,8 @@ struct PauseView: View {
     var body: some View {
         VStack(spacing: 20) {
             Text("Fasilə").font(.title.bold()).accessibilityAddTraits(.isHeader)
-            Button("Davam et", action: resume).buttonStyle(.borderedProminent)
-            Button("Gecəni burax və menyuya qayıt", action: quit)
+            ChimeButton("Davam et", action: resume).buttonStyle(.borderedProminent)
+            ChimeButton("Gecəni burax və menyuya qayıt", action: quit)
         }
         .controlSize(.large)
         .frame(maxWidth: .infinity, maxHeight: .infinity)

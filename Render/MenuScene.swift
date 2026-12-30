@@ -19,6 +19,11 @@ final class MenuScene {
     private var visualStep = -1
     /// Basılan əşya bir az qabağa gəlir.
     var pressed: MenuStage.Spot?
+    /// Açıq bölmə və seçim.
+    var shelf = MenuShelf()
+    private var exhibits: MenuExhibits?
+    private let town = MenuTown()
+    var isTownVisible: Bool { town.root.isEnabled }
 
     init() {
         let letters = Self.letterMask()
@@ -26,6 +31,8 @@ final class MenuScene {
         mesh = Self.makeMesh()
         buildTitle(letters)
         for spot in MenuStage.Spot.allCases { build(spot) }
+        if let garage = spots[.tools], let chest = spots[.collection] { exhibits = MenuExhibits(garage: garage, chest: chest) }
+        root.addChild(town.root)
         buildLights()
         let shape = MeshResource.generateSphere(radius: 0.022)
         let white = SimpleMaterial(color: UIColor(red: 0.8, green: 0.86, blue: 0.95, alpha: 1), roughness: 1, isMetallic: false)
@@ -76,26 +83,6 @@ final class MenuScene {
         let text = StreetScene.text(spot.title, size: spot.caption.size, color: UIColor(red: 1, green: 0.96, blue: 0.86, alpha: 1), depth: 0.008)
         text.position = spot.caption.at
         holder.addChild(text)
-        func put(_ file: String, _ at: SIMD3<Float>, scale: Float, turn: simd_quatf) {
-            guard let model = ModelLibrary.clone(file: file) else { return }
-            let e = Entity()
-            e.addChild(model)
-            (e.position, e.scale, e.orientation) = (at, SIMD3(repeating: scale), turn)
-            holder.addChild(e)
-        }
-        if spot == .tools {
-            // Qarajın içində divara söykənən alətlər.
-            let lean = simd_quatf(angle: .pi / -2 + 0.12, axis: [1, 0, 0])
-            put(ModelLibrary.Name.shovel.rawValue, [-0.36, 0.08, -0.62], scale: 0.62, turn: simd_quatf(angle: 0.25, axis: [0, 1, 0]) * lean)
-            put(ModelLibrary.Name.breaker.rawValue, [0.42, 0.08, -0.62], scale: 0.62, turn: simd_quatf(angle: -0.2, axis: [0, 1, 0]) * lean)
-        }
-        if spot == .collection {
-            let things: [(LostItemKind, SIMD3<Float>, Float)] = [(.toy, [-0.27, 0.37, -0.05], 0.9), (.watch, [0.05, 0.42, 0.06], 1.0), (.key, [0.3, 0.42, 0.08], 0.9), (.glove, [0.24, 0.42, -0.12], 0.8)]
-            for (kind, at, scale) in things {
-                let tilt = simd_quatf(angle: kind == .toy ? 0 : 0.75, axis: [1, 0, 0])
-                put(ModelLibrary.item(kind), at, scale: scale, turn: tilt * simd_quatf(angle: at.x * 2, axis: [0, 1, 0]))
-            }
-        }
         holder.position = place.at
         holder.orientation = simd_quatf(angle: place.yaw, axis: [0, 1, 0])
         holder.scale = SIMD3(repeating: place.scale)
@@ -235,8 +222,15 @@ final class MenuScene {
         return true
     }
 
-    func update(dt: Float) {
+    /// Şəhərcik yeni quruldusa true: göyün işığını ona da vermək lazımdır.
+    func update(dt: Float, isStill: Bool, isTownVisible: Bool) -> Bool {
         time += dt
+        exhibits?.update(dt: dt, shelf: shelf, isStill: isStill)
+        town.root.isEnabled = isTownVisible
+        if isTownVisible { town.load(shelf.nights) }
+        let isNew = town.takeDirty()
+        if isNew { SurfaceLibrary.dress(town.root, visualStep: visualStep) }
+        town.update(shelf: shelf, visualStep: visualStep)
         snow.update(dt: dt)
         writeSnow()
         for i in crumbs.indices where crumbs[i].life > 0 {
@@ -250,5 +244,6 @@ final class MenuScene {
             let goal = spot.place.scale * (pressed == spot ? 1.05 : 1)
             e.scale += (SIMD3(repeating: goal) - e.scale) * (1 - exp(-dt / 0.06))
         }
+        return isNew
     }
 }

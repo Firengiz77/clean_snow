@@ -9,7 +9,6 @@ enum ModelLibrary {
         case carSedanSnow = "car_sedan_snow", carHatchSnow = "car_hatch_snow", carWagonSnow = "car_wagon_snow"
         case houseBrick = "house_brick", houseSiding = "house_siding", housePlaster = "house_plaster"
         case lamp, shovel, arms
-        case bakery = "house_bakery", school, hoop, snowman, crates, slide, kennel
         case menuTitle = "menu_title", menuSign = "menu_sign", menuGarage = "menu_garage", menuChest = "menu_chest", menuMailbox = "menu_mailbox"
         case wide = "tool_wide", breaker = "tool_breaker", blower = "tool_blower", chute = "tool_blower_chute", blowerArms = "arms_blower"
     }
@@ -37,9 +36,11 @@ enum ModelLibrary {
     static func item(_ kind: LostItemKind) -> String { "item_" + kind.rawValue }
 
     /// Modeli oyunu dayandırmadan əvvəlcədən oxuyur.
-    static func warm(_ name: Name) async {
-        guard cache[name.rawValue] == nil, let loaded = try? await Entity(named: name.rawValue, in: .main) else { return }
-        if cache[name.rawValue] == nil { cache[name.rawValue] = loaded }
+    static func warm(_ name: Name) async { await warm(file: name.rawValue) }
+
+    static func warm(file name: String) async {
+        guard cache[name] == nil, let loaded = try? await Entity(named: name, in: .main) else { return }
+        if cache[name] == nil { cache[name] = loaded }
     }
 
     static func clone(_ name: Name) -> Entity? { clone(file: name.rawValue) }
@@ -57,6 +58,9 @@ enum ModelLibrary {
         return copy
     }
 }
+
+/// İçində işıq yanmayan bina: pəncərələri qaranlıqdır.
+struct LightsOut: Component {}
 
 /// Modelin hazır AO teksturasının adı (VISUAL_STEP 7).
 struct BakedShade: Component {

@@ -8,7 +8,11 @@ final class GroundMaterial {
     private let streetBase: CustomMaterial
     private let yardBase: CustomMaterial
 
-    init?(map: SnowColorMap, shade: TextureResource) {
+    private let paving: Float
+
+    /// `isCobbled`: yol daş döşənib.
+    init?(map: SnowColorMap, shade: TextureResource, isCobbled: Bool) {
+        paving = isCobbled ? 1 : 0
         guard let library = MTLCreateSystemDefaultDevice()?.makeDefaultLibrary(),
               var street = try? CustomMaterial(surfaceShader: .init(named: "streetSurface", in: library), lightingModel: .lit),
               var yard = try? CustomMaterial(surfaceShader: .init(named: "yardSurface", in: library), lightingModel: .lit),
@@ -32,13 +36,13 @@ final class GroundMaterial {
     }
 
     /// Normal map-dən əvvəlki addımlarda nil.
-    func street(visualStep: Int, quality: GraphicsQuality, dawn: Float = 0) -> CustomMaterial? { Self.tune(streetBase, visualStep, quality, dawn) }
+    func street(visualStep: Int, quality: GraphicsQuality, dawn: Float = 0) -> CustomMaterial? { Self.tune(streetBase, visualStep, quality, dawn, paving) }
     func yard(visualStep: Int) -> CustomMaterial? { Self.tune(yardBase, visualStep, .high) }
 
-    private static func tune(_ base: CustomMaterial, _ step: Int, _ quality: GraphicsQuality, _ dawn: Float = 0) -> CustomMaterial? {
+    private static func tune(_ base: CustomMaterial, _ step: Int, _ quality: GraphicsQuality, _ dawn: Float = 0, _ paving: Float = 0) -> CustomMaterial? {
         guard step >= 4 else { return nil }
         var material = base
-        material.custom.value = [Float(step), quality == .low ? 1 : 0, dawn, 0]
+        material.custom.value = [Float(step), quality == .low ? 1 : 0, dawn, paving]
         return material
     }
 }

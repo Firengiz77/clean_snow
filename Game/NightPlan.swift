@@ -3,17 +3,15 @@ import simd
 
 /// Oyunun küçələri. Növbəti küçə hörmətlə açılır.
 enum Street: String, CaseIterable, Codable, Sendable {
-    case old, narrow, market, last
+    /// Məşq küçəsi: testlər və şəkil səhnələri üçün.
+    case old
     /// Xəritəsi `Resources/maps.json`-dadır.
-    case quiet, bakery, school
+    case quiet, bakery, school, hospital, bazaar, park, fuel, oldtown, village, square
 
     var name: String {
         switch self {
         case .old: "Köhnə küçə"
-        case .narrow: "Dar döngə"
-        case .market: "Bazar küçəsi"
-        case .last: "Son ev"
-        case .quiet, .bakery, .school: StreetMap.all[self]?.name ?? ""
+        default: StreetMap.all[self]?.name ?? ""
         }
     }
 
@@ -21,19 +19,16 @@ enum Street: String, CaseIterable, Codable, Sendable {
     var respect: Int {
         switch self {
         case .old, .quiet, .bakery, .school: 0
-        case .narrow: 40
-        case .market: 110
-        case .last: 200
+        case .hospital, .bazaar, .park, .fuel: 40
+        case .oldtown, .village: 110
+        case .square: 200
         }
     }
 
     var layout: StreetLayout {
         switch self {
         case .old: .first
-        case .narrow: .narrow
-        case .market: .market
-        case .last: .last
-        case .quiet, .bakery, .school: StreetMap.all[self]?.layout ?? .first
+        default: StreetMap.all[self]?.layout ?? .first
         }
     }
 

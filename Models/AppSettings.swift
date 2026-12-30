@@ -9,6 +9,8 @@ final class AppSettings {
     var visualStep: Int { didSet { defaults.set(visualStep, forKey: "VISUAL_STEP") } }
 
     var isFirstPerson: Bool { didSet { defaults.set(isFirstPerson, forKey: "firstPerson") } }
+    var isMusicOn: Bool { didSet { defaults.set(isMusicOn, forKey: "music") } }
+    /// Qarın, küləyin və düymələrin səsi.
     var isSoundOn: Bool { didSet { defaults.set(isSoundOn, forKey: "sound") } }
     var isHapticsOn: Bool { didSet { defaults.set(isHapticsOn, forKey: "haptics") } }
 
@@ -18,6 +20,7 @@ final class AppSettings {
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
+        isMusicOn = defaults.object(forKey: "music") as? Bool ?? true
         isSoundOn = defaults.object(forKey: "sound") as? Bool ?? true
         isHapticsOn = defaults.object(forKey: "haptics") as? Bool ?? true
         isFirstPerson = defaults.object(forKey: "firstPerson") == nil || defaults.bool(forKey: "firstPerson")

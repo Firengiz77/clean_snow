@@ -15,6 +15,7 @@ final class StreetScene {
     private var town = Entity()
     /// Hər iki tərəfdən divarla bağlı xəritədə yuxarıdan baxanda alçalan binalar.
     private var walls: [Entity] = []
+    private var covers: [Entity] = []
     /// VISUAL_STEP 3. Ondan əvvəl səkidəki əşyalar kutu kimi görünür, çünki toqquşmaları var.
     private var props = Entity()
     private var furnitureBoxes = Entity()
@@ -22,6 +23,7 @@ final class StreetScene {
     private var surface: SnowSurface?
     private var ground: GroundMaterial?
     private var yards: [ModelEntity] = []
+    private var behind: [Entity] = []
     private var lift: Float = 0
     private let moon = DirectionalLight()
     let sky = NightSky()
@@ -71,7 +73,8 @@ final class StreetScene {
         self.layout = layout
         town.removeFromParent()
         (town, boxes, models, props, furnitureBoxes) = (Entity(), Entity(), Entity(), Entity(), Entity())
-        (flatSnow, surface, ground, yards, walls) = (nil, nil, nil, [], [])
+        (flatSnow, surface, ground, yards, walls, behind) = (nil, nil, nil, [], [], [])
+        covers = []
         buildTown()
         showSnow(map, grid: grid)
         apply(visualStep: visualStep, quality: quality)
@@ -105,7 +108,7 @@ final class StreetScene {
         plane.position = [layout.bounds.center.x, 0.005, layout.bounds.center.y]
         town.addChild(plane)
         flatSnow = plane
-        if let shade = Self.shadeTexture(layout) { ground = GroundMaterial(map: map, shade: shade) }
+        if let shade = Self.shadeTexture(layout) { ground = GroundMaterial(map: map, shade: shade, isCobbled: layout.isCobbled) }
         if let surface = SnowSurface(grid: grid, map: map, detailed: ground) {
             town.addChild(surface.entity)
             self.surface = surface
@@ -191,6 +194,7 @@ final class StreetScene {
         shownDawn = -1
         sky.apply(visualStep: visualStep)
         sky.show(lamps: layout.lamps, light: layout.light)
+        sky.lean(layout.slope * .pi / 180)
         sky.light(root)
         for yard in yards { yard.model?.materials = [ground?.yard(visualStep: visualStep) ?? Self.yardPlain] }
         for part in [models, props, shovel.root] { SurfaceLibrary.dress(part, visualStep: visualStep) }
@@ -237,7 +241,8 @@ final class StreetScene {
 
     /// Qar yerlərinin arxa kənarında lövhələr, kürəyin yoluna çıxmır.
     private func buildDumpSigns() {
-        for dump in layout.dumps {
+        // Küçənin ortasındakı qar yerinin lövhəsi yolda durardı, onu yalnız rəngi göstərir.
+        for dump in layout.dumps where dump.minX <= layout.bounds.minX + 0.1 || dump.maxX >= layout.bounds.maxX - 0.1 {
             let isRight = dump.center.x > 0
             let x = isRight ? dump.maxX - 0.15 : dump.minX + 0.4
             for z in isRight ? ([-7, 0, 7] as [Float]).filter({ $0 > dump.minZ + 0.3 && $0 < dump.maxZ - 0.3 }) : [dump.center.y] {
@@ -302,54 +307,78 @@ final class StreetScene {
     }
 
     /// Yuxarıdan baxışda damlar qar yerlərini örtməsin. `t`: 0 yuxarıdan, 1 gözdən.
+    /// Menyunun kamerası küçənin arxasındadır: oradakı evlər onun qabağını kəsməsin.
+    func hideBehind(_ isHidden: Bool) {
+        for house in behind where house.isEnabled == isHidden { house.isEnabled = !isHidden }
+    }
+
     func lowerWalls(_ t: Float) {
         for wall in walls { wall.scale.y = 0.4 + 0.6 * t }
+        for cover in covers { cover.isEnabled = t > 0.5 }
     }
 
     @discardableResult
-    private func addModel(_ name: ModelLibrary.Name, x: Float, z: Float, turn: Float = 0) -> Entity? {
-        guard let e = ModelLibrary.clone(name) else { return nil }
+    private func addModel(_ name: ModelLibrary.Name, x: Float, z: Float, turn: Float = 0) -> Entity? { addModel(file: name.rawValue, x: x, z: z, turn: turn) }
+
+    /// Yamacda bina və dirək şaquli durur, maşın isə yolla birlikdə mail olur.
+    @discardableResult
+    private func addModel(file: String, x: Float, z: Float, turn: Float = 0, isUpright: Bool = true) -> Entity? {
+        guard let e = ModelLibrary.clone(file: file) else { return nil }
         let holder = Entity()
         holder.addChild(e)
         holder.position = [x, 0, z]
-        holder.orientation = simd_quatf(angle: turn, axis: [0, 1, 0])
+        if z > layout.bounds.maxZ + 2 { behind.append(holder) }
+        holder.orientation = simd_quatf(angle: isUpright ? -layout.slope * .pi / 180 : 0, axis: [1, 0, 0]) * simd_quatf(angle: turn, axis: [0, 1, 0])
         models.addChild(holder)
         return holder
     }
 
     private func buildModels() {
-        for (i, car) in layout.cars.enumerated() { addModel(ModelLibrary.car(i), x: car.center.x, z: car.center.y) }
+        for (i, car) in layout.cars.enumerated() { addModel(file: ModelLibrary.car(i).rawValue, x: car.center.x, z: car.center.y, isUpright: false) }
         // Ön divar x = 0-dadır, dərinlik küçədən kənara gedir.
         for house in layout.placedBuildings {
-            guard let name = ModelLibrary.Name(rawValue: house.model) else { continue }
-            let model = addModel(name, x: house.x, z: house.z, turn: house.turn * .pi / 180)
+            let model = addModel(file: house.model, x: house.x, z: house.z, turn: house.turn * .pi / 180)
             if let model, layout.houses.count > 2 { walls.append(model) }
-            addSign(to: house, parent: model)
+            addSigns(house.model, to: model)
         }
         for item in layout.fixtures {
-            guard let name = ModelLibrary.Name(rawValue: item.model) else { continue }
-            addModel(name, x: item.area.center.x, z: item.area.center.y, turn: item.turn * .pi / 180)
+            addSigns(item.model, to: addModel(file: item.model, x: item.area.center.x, z: item.area.center.y, turn: item.turn * .pi / 180))
+        }
+        for cover in layout.covers {
+            if let model = addModel(file: cover.model, x: cover.x, z: cover.z, turn: cover.turn * .pi / 180) { covers.append(model) }
         }
         let b = layout.bounds
-        for (name, house) in zip([ModelLibrary.Name.housePlaster, .houseSiding, .houseBrick, .housePlaster], PropPlan.farHouses) {
+        for house in layout.scenery ?? [] { addSigns(house.model, to: addModel(file: house.model, x: house.x, z: house.z, turn: house.turn * .pi / 180)) }
+        if layout.scenery == nil { for (name, house) in zip([ModelLibrary.Name.housePlaster, .houseSiding, .houseBrick, .housePlaster], PropPlan.farHouses) {
             addModel(name, x: b.maxX + 3.2, z: house.0, turn: .pi)
         }
         for (name, x) in [(ModelLibrary.Name.houseSiding, -11.5), (.housePlaster, -0.6), (.houseBrick, 10.4)] as [(ModelLibrary.Name, Float)] {
             addModel(name, x: x, z: b.minZ - 10, turn: -.pi / 2)
             addModel(name, x: -x, z: b.maxZ + 10, turn: .pi / 2)
-        }
+        } }
         // Modelin başı -x tərəfə uzanır.
         for lamp in layout.lamps where lamp.hasPost { addModel(.lamp, x: lamp.x, z: lamp.z, turn: (lamp.turn - 180) * .pi / 180) }
     }
 
-    /// Binanın öz lövhəsindəki yazı.
-    private func addSign(to house: Building, parent: Entity?) {
-        guard let parent, let (text, at, size) = ["house_bakery": ("ÇÖRƏK", SIMD3<Float>(0.085, 3.02, 1.2), Float(0.34)),
-                                      "school": ("MƏKTƏB", SIMD3<Float>(0.105, 3.32, 0), Float(0.4))][house.model] else { return }
-        let label = Self.text(text, size: size, color: UIColor(red: 1, green: 0.93, blue: 0.78, alpha: 1))
-        label.position = at
-        label.orientation = simd_quatf(angle: .pi / 2, axis: [0, 1, 0])
-        parent.addChild(label)
+    /// Modelin öz lövhələrindəki yazılar: yeri modelə nisbətən, `turn` 90 olanda üzü +x-ə baxır.
+    private static let signs: [String: [(text: String, at: SIMD3<Float>, size: Float, turn: Float)]] = [
+        "house_bakery": [("ÇÖRƏK", [0.085, 3.02, 1.2], 0.34, 90)],
+        "school": [("MƏKTƏB", [0.105, 3.32, 0], 0.4, 90)],
+        "hospital": [("XƏSTƏXANA", [0.145, 5.32, 0], 0.42, 90)],
+        "ambulance": [("TƏCİLİ YARDIM", [0.985, 1.22, 0.15], 0.13, 90), ("TƏCİLİ YARDIM", [-0.985, 1.22, 0.15], 0.13, -90)],
+        "market_gate": [("BAZAR", [0.145, 3.56, 0], 0.36, 90)],
+        "fuel_shop": [("MAĞAZA", [0.14, 3.05, 0.6], 0.4, 90)],
+        "totem": [("YANACAQ", [0, 3.3, 0.15], 0.1, 0), ("92   1,10", [0, 2.72, 0.155], 0.12, 0), ("95   1,60", [0, 2.2, 0.155], 0.12, 0), ("DT   1,00", [0, 1.68, 0.155], 0.12, 0)],
+        "kiosk": [("QƏZET", [0.94, 2.42, 0], 0.2, 90)],
+    ]
+
+    private func addSigns(_ model: String, to parent: Entity?) {
+        for sign in Self.signs[model] ?? [] {
+            let label = Self.text(sign.text, size: sign.size, color: UIColor(red: 1, green: 0.93, blue: 0.78, alpha: 1))
+            label.position = sign.at
+            label.orientation = simd_quatf(angle: sign.turn * .pi / 180, axis: [0, 1, 0])
+            parent?.addChild(label)
+        }
     }
 
     /// Ortası sıfır nöqtəsində olan, üzü +z-ə baxan yazı. `size` baş hərfin hündürlüyüdür.
@@ -407,8 +436,8 @@ final class StreetScene {
             }
             let lamp = PointLight()
             lamp.light.color = Self.color(layout.light.lamp)
-            lamp.light.intensity = (post.hasPost ? 22000 : 9000) * layout.light.lampPower
-            lamp.light.attenuationRadius = post.hasPost ? 9 : 6
+            lamp.light.intensity = (post.hasPost || (post.y ?? 0) > 3 ? 24000 : 9000) * layout.light.lampPower
+            lamp.light.attenuationRadius = post.hasPost || (post.y ?? 0) > 3 ? 9 : 6
             lamp.position = head
             town.addChild(lamp)
         }
