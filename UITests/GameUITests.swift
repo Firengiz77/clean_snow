@@ -139,6 +139,46 @@ final class GameUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Oyna"].waitForExistence(timeout: 5))
     }
 
+    /// Gecənin ortasında alət dəyişir. Düymənin üstündən başlayan sürüşdürmə siyahını açmır, qarı kürüyür.
+    func testToolSwapDuringNight() {
+        for isFirstPerson in ["YES", "NO"] {
+            let app = XCUIApplication()
+            app.launchArguments = ["-firstPerson", isFirstPerson, "-VISUAL_STEP", "12", "-progress", "full"]
+            app.launch()
+            XCTAssertTrue(app.buttons["Oyna"].waitForExistence(timeout: 30))
+            capture("14-menu-tools")
+            play(app, intro: "14-map")
+            let tool = app.buttons["tool"]
+            XCTAssertTrue(tool.waitForExistence(timeout: 5))
+            XCTAssertEqual(tool.label, "Alət: Kürək")
+            sleep(2)
+            let spot = tool.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            spot.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.45, dy: 0.5)), withVelocity: 600, thenHoldForDuration: 1.5)
+            XCTAssertFalse(app.buttons["pick-breaker"].exists)
+            XCTAssertNotEqual(app.staticTexts["percent"].label, "Təmizlənib: 0%")
+            spot.press(forDuration: 1)
+            XCTAssertFalse(app.buttons["pick-breaker"].exists)
+
+            spot.tap()
+            XCTAssertTrue(app.buttons["pick-breaker"].waitForExistence(timeout: 3))
+            XCTAssertFalse(app.buttons["pick-blower"].isEnabled)
+            sleep(1)
+            capture("15-picker")
+            app.buttons["pick-breaker"].tap()
+            XCTAssertTrue(app.buttons["Alət: Buz qıran"].waitForExistence(timeout: 3))
+            XCTAssertFalse(app.buttons["pick-breaker"].exists)
+            sleep(1)
+            capture("16-breaker")
+            // Kənara toxunuş siyahını bağlayır, alət dəyişmir.
+            spot.tap()
+            XCTAssertTrue(app.buttons["pick-shovel"].waitForExistence(timeout: 3))
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4)).tap()
+            XCTAssertTrue(app.buttons["pick-shovel"].waitForNonExistence(timeout: 3))
+            XCTAssertEqual(tool.label, "Alət: Buz qıran")
+            app.terminate()
+        }
+    }
+
     /// VoiceOver: menyudakı hər düymənin adı və rolu var. Qrafika seçimi ayarlardadır.
     func testMenusAreAccessible() throws {
         let app = XCUIApplication()

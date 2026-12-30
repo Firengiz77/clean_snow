@@ -143,4 +143,18 @@ struct SnowTests {
         let r = try #require(world.grid.takeChanges())
         #expect((r.maxX - r.minX) * (r.maxY - r.minY) < 128 * 256 / 20)
     }
+
+    /// Yeni gecə və "Yenidən": görüntü bütün səthi təzədən hesablayır, köhnə yığının normalı qalmır.
+    @Test @MainActor func everyNightStartsWithWholeSurface() {
+        let whole = CellRect(minX: 0, maxX: 127, minY: 0, maxY: 255)
+        let s = GameSession()
+        s.startNight(seed: 1)
+        #expect(s.world.grid.takeChanges() == whole)
+        s.steer([0, 1])
+        for _ in 0..<90 { s.update(dt: 1 / 60) }
+        _ = s.world.grid.takeChanges()
+        s.startNight(seed: 1)
+        #expect(s.world.grid.takeChanges() == whole)
+        #expect(!s.world.grid.disturbed.contains(true))
+    }
 }

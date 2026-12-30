@@ -17,7 +17,7 @@ struct CellRect: Equatable, Sendable {
 
 /// Qar qalınlığı xəritəsi. Qar burada yalnız yerini dəyişir, heç vaxt yox olmur.
 final class SnowGrid {
-    let config: SnowConfig
+    private(set) var config: SnowConfig
     let columns: Int
     let rows: Int
     private(set) var thickness: [Float]
@@ -61,6 +61,14 @@ final class SnowGrid {
             }
         }
         blocked = mask
+    }
+
+    /// Başqa alət: dişi və atma məsafəsi dəyişir, qarın özü və gecənin qalınlığı qalır.
+    func adopt(_ tool: SnowConfig) {
+        var new = tool
+        (new.columns, new.rows, new.cellSize) = (config.columns, config.rows, config.cellSize)
+        (new.initialThickness, new.initialVariation) = (config.initialThickness, config.initialVariation)
+        config = new
     }
 
     // MARK: Koordinatlar

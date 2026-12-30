@@ -1,4 +1,4 @@
-# Səhərə qədər
+# Clean Snow
 
 iPhone üçün 3D oyun. Oyunçu gecə 04:00-dan 07:00-a qədər küçənin qarını barmaqla kürüyür.
 Əsas qayda: qar yox olmur, kürəyin qabağında yığılır və harasa tökülməlidir. Məqsəd ASMR kimi ləzzətli kürümədir.
@@ -39,7 +39,7 @@ Yer şeyderi `Render/Ground.metal`-da, modellərinki (addım 7-dən) `Render/Mod
 Kadrın üstündən keçən effektlər (bloom, rəng ayarı) `Render/PostEffects.swift` və `Render/Post.metal`-dadır.
 Material Blender-dəki adı ilə tanınır (`Render/SurfaceLibrary.swift`), naxışın ölçüsü `kit.py`-dəki `TILE`-dadır.
 
-Əvvəl/sonra şəkli üçün eyni kamera (DEBUG): `xcrun simctl launch "iPhone 17" com.sehereqeder.game -demo push -VISUAL_STEP 3` (`push`, `turn`, `car`, `back`, `ice`, `roof`, `find`, `walk`).
+Əvvəl/sonra şəkli üçün eyni kamera (DEBUG): `xcrun simctl launch "iPhone 17" com.sehereqeder.game -demo push -VISUAL_STEP 3` (`push`, `wall`, `again`, `turn`, `car`, `back`, `ice`, `roof`, `find`, `walk`).
 Hərəkətin ortasını eyni kadrda dayandırmaq üçün `-freeze 80` əlavə et.
 Göyün keçidini dondurmaq üçün `-dawn 0.5`, istənilən yerdən baxmaq üçün `-look x,y,z,dx,dy,dz` əlavə et.
 
@@ -52,11 +52,13 @@ Göyün keçidini dondurmaq üçün `-dawn 0.5`, istənilən yerdən baxmaq üç
 - İtmiş əşyalar yalnız `Reach`-in tapdığı yerdə gizlənir.
 - Bütün küçələrin ölçüsü 12 x 24 m qalmalıdır, `Air.h` və `Ground.metal` ona bağlıdır.
 - Alətin bütün fərqi `Tool.config`-dədir (`hardBite`, `iceBite`, `bladeWidth`, `throwReach`), səsi `ShovelFeel`-dədir.
+- Alət gecənin ortasında `GameSession.change(to:)` ilə dəyişir, qar şəbəkəsi eyni qalır (`SnowWorld.swapTool`). Siyahı açıq olanda vaxt `pace` qədər yavaşlayır. Hər alət öz işində birinci olmalıdır: `everyToolWinsAtItsOwnJob`.
+- HUD-dakı alət düyməsinin toxunuşunu SwiftUI yox, `StreetARView` tutur (`toolButton`, `tap`): üstündən başlayan sürüşdürmə kürüməyə keçməlidir.
 - `SnowGrid.bonded` qarın yerə bərkimiş hissəsidir: özü sürüşmür, yalnız alət qoparır. Yağan qar `fallen`-də sayılır, qarüfürənin atdığı `SnowWorld.airborne`-dadır.
 - İrəliləyiş `Game/Progress.swift`-dədir, `Application Support/progress.json`-a yazılır. Yeni sahə `decodeIfPresent` ilə oxunmalıdır.
 - Gecəni və ya hədləri dəyişəndə `CampaignTests` adi kürəklə hər gecənin keçildiyini botla yoxlayır.
 
-Tələlər: `.lit` `CustomMaterial`-da `clearcoat` yuvasının teksturası ağ oxunur, `custom` və ya `specular` yuvasını işlət. Göyün işığını yalnız `ImageBasedLightReceiverComponent` alan modellər görür, yeni əşya `NightSky.light`-dan keçməlidir. `renderCallbacks` aktiv kamera yaranmamış yazılsa, RealityKit çökür (`GameView.connectPost`).
+Tələlər: `.lit` `CustomMaterial`-da `clearcoat` yuvasının teksturası ağ oxunur, `custom` və ya `specular` yuvasını işlət. Göyün işığını yalnız `ImageBasedLightReceiverComponent` alan modellər görür, yeni əşya `NightSky.light`-dan keçməlidir. Dik qar üzündə tekstura yalnız yuxarıdan düşsə, zolaq kimi dartılır: `Ground.metal`-dakı `sideways` (triplanar) onu yandan salır. `renderCallbacks` aktiv kamera yaranmamış yazılsa, RealityKit çökür (`GameView.connectPost`).
 
 ## Ana menyu
 

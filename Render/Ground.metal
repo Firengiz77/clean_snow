@@ -88,10 +88,23 @@ static float glint(float2 p, float3 toEye) {
     return step(0.35, hash(c + 29.5)) * max(core, ray) * smoothstep(0.88, 1.0, facing);
 }
 
-/// Mailliyi verilən səthin normalı, teksturanın öz fəzasında.
-static void bend(realitykit::surface_parameters params, float2 slope) {
+/// Triplanar: dik üzdə naxış yuxarıdan yox, yandan düşür, yoxsa aşağıya doğru zolaq kimi dartılır.
+/// xyz səthin dünya oxları boyunca maili, w ton; ikisi də üzün `share` payı ilə vurulub (x və z tərəfə baxan hissə).
+/// Törəmələr çağırandan gəlir, çünki bu yalnız dik piksellərdə işləyir.
+static float4 sideways(texture2d<half> map, float3 at, float3 dx, float3 dy, float3 share, float size) {
+    at /= size; dx /= size; dy /= size;
+    float3 a = float3(map.sample(tiled, at.zy, gradient2d(dx.zy, dy.zy)).rgb);
+    float3 b = float3(map.sample(tiled, at.xy, gradient2d(dx.xy, dy.xy)).rgb);
+    float2 m = a.xy * 2 - 1, n = b.xy * 2 - 1;
+    m /= sqrt(max(1 - dot(m, m), 0.1));
+    n /= sqrt(max(1 - dot(n, n), 0.1));
+    return float4(float3(0, -m.y, m.x) * share.x + float3(n.x, -n.y, 0) * share.z, a.z * share.x + b.z * share.z);
+}
+
+/// Mailliyi verilən səthin normalı, teksturanın öz fəzasında. `side` dik üzün triplanar mailliyidir.
+static void bend(realitykit::surface_parameters params, float2 slope, float3 side = float3(0)) {
     float3 n = normalize(params.geometry().normal());
-    float3 w = normalize(n + float3(slope.x, 0, slope.y));
+    float3 w = normalize(n + float3(slope.x, 0, slope.y) + side);
     float3 t = normalize(params.geometry().tangent()), b = normalize(params.geometry().bitangent());
     params.surface().set_normal(normalize(float3(dot(w, t), dot(w, b), max(dot(w, n), 0.05))));
 }
@@ -103,7 +116,25 @@ void streetSurface(realitykit::surface_parameters params) {
     uv.y = 1 - uv.y;
     float2 p = params.geometry().world_position().xz;
 
+    float3 at = params.geometry().world_position(), dx = dfdx(at), dy = dfdy(at);
+    float3 up = normalize(params.geometry().normal());
+    // Bir xanalıq uçurumda nöqtələrin orta normalı həqiqi üzdən yastıdır, ona görə orada üçbucağın öz normalı götürülür.
+    float3 facet = cross(dx, dy);
+    facet *= (dot(facet, up) < 0 ? -1 : 1) / max(length(facet), 1e-9);
+    up = normalize(mix(up, facet, smoothstep(0.55, 0.3, facet.y)));
+    float3 share = pow(abs(up), 6);
+    share /= share.x + share.y + share.z;
+    // Düz qarda sıfırdır, orada heç nə dəyişmir. Yerə çatanda sönür ki, tiyənin altından ağ zolaq çıxmasın.
+    float steep = smoothstep(0.04, 0.3, 1 - share.y) * smoothstep(0.03, 0.2, at.y);
+    share = mix(float3(0, 1, 0), share, steep);
+
+    // Tiyənin qabağındakı uçurum bir xana enindədir: ətəyi təmiz yerdən yox, yuxarıdakı qardan oxunur.
     float4 state = float4(maps.custom().sample(gridded, uv));
+    if (steep > 0) {
+        uv -= up.xz / max(length(up.xz), 1e-3) * (12.0 / 128) * steep / float2(12, 24);
+        float4 above = float4(maps.custom().sample(gridded, uv));
+        state = float4(max(state.r, above.r), mix(state.gba, above.gba, steep));
+    }
     float thick = state.r * state.r * 0.8;
     float step = params.uniforms().custom_parameter().x;
     bool isLight = params.uniforms().custom_parameter().y > 0;
@@ -112,6 +143,14 @@ void streetSurface(realitykit::surface_parameters params) {
     float swept = smoothstep(0.3, 0.8, length(trail));
 
     float3 fine = detail(maps.normal(), p, 0.8), coarse = detail(maps.normal(), p.yx + 3.7, 3.4);
+    float3 side = 0;
+    if (steep > 0) {
+        float4 near = sideways(maps.normal(), at, dx, dy, share, 0.8);
+        float4 far = isLight ? float4(0) : sideways(maps.normal(), at.zyx + 3.7, dx.zyx, dy.zyx, share.zyx, 3.4);
+        side = near.xyz * 1.1 + far.zyx;
+        fine = float3(fine.xy * share.y, fine.z * share.y + near.w);
+        coarse.xy *= share.y;
+    }
     float blot = isPBR ? cloud(p * 1.1) : 0.5;
     // Buzun və izin düz kənarı əyilir, düzbucaqlı kimi görünmür.
     float kind = state.g;
@@ -136,7 +175,7 @@ void streetSurface(realitykit::surface_parameters params) {
     snow = mix(snow, fine.xy * 0.4 + cut.xy * 1.7, cuts);
     float2 road = stone.xy * 0.9 + worn.xy * 0.5 + cut.xy * 1.5 * cuts;
     if (!isPBR) {
-        bend(params, mix(road, snow, cover));
+        bend(params, mix(road, snow, cover), side * cover);
         half3 color = maps.base_color().sample(gridded, uv).rgb;
         params.surface().set_base_color(color * half(mix(0.92 + 0.16 * stone.z, 1.0, cover)));
         params.surface().set_roughness(0.85h);
@@ -173,17 +212,22 @@ void streetSurface(realitykit::surface_parameters params) {
     snowColor *= mix(float3(1), float3(0.60, 1.0, 0.80), under.a);
 
     float white = max(cover, dust);
-    bend(params, mix(road, snow, cover));
+    bend(params, mix(road, snow, cover), side * cover);
     float3 color = saturate(mix(roadColor, mix(float3(0.5, 0.58, 0.7), snowColor, cover), white));
+    float open = 1;
     if (step >= 7) {
-        float open = baked(maps.specular(), p) * hollow(maps.custom(), uv, thick, isLight ? 1 : 2);
+        open = baked(maps.specular(), p) * hollow(maps.custom(), uv, thick, isLight ? 1 : 2);
         color = shaded(color, open);
         params.surface().set_ambient_occlusion(half(open));
     }
+    float3 glow = 0;
+    // Qar işığı içindən keçirir: aydan əks tərəfə baxan dik üz qaralmır, yuxarı baxan dənələr isə işıqlı qalır. Səhər göy özü işıq verir.
+    if (step >= 8) glow = color * float3(0.10, 0.19, 0.42) * open * open * steep * cover * (1 - isIce) * clamp(0.85 + 1.1 * side.y, 0.25, 1.8) * (1 - 0.9 * params.uniforms().custom_parameter().z);
     if (step >= 11 && !isLight && isIce > 0) {
         float3 toEye = normalize(eyePosition(params) - params.geometry().world_position());
-        params.surface().set_emissive_color(half3(float3(2.6, 3.2, 3.6) * glint(p, toEye) * isIce * cover));
+        glow += float3(2.6, 3.2, 3.6) * glint(p, toEye) * isIce * cover;
     }
+    params.surface().set_emissive_color(half3(glow));
     params.surface().set_base_color(half3(color));
     params.surface().set_roughness(half(mix(roadRough, snowRough, white)));
     params.surface().set_specular(half(mix(0.6, mix(0.3, step >= 8 ? 0.55 : 1.0, isIce), white)));  // HDRI-də üfüq parlaqdır, buz ağarmasın

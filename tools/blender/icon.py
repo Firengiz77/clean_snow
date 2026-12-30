@@ -1,5 +1,6 @@
 """Tətbiqin ikonu və açılış ekranının nişanı: qara sancılmış kürək, arxada açılan səhər.
-blender -b -P tools/blender/icon.py"""
+blender -b -P tools/blender/icon.py            # hamısı
+blender -b -P tools/blender/icon.py -- mark    # yalnız açılış nişanı"""
 import sys, os, json
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from kit import *
@@ -63,6 +64,19 @@ def shovel():
     for p in parts:
         p.parent = root
     return root
+
+
+def title(text, at, size):
+    """Açılış ekranındakı ad: kameraya baxan düz, özü işıqlanan yazı."""
+    d = bpy.data.curves.new("title", "FONT")
+    d.body, d.size, d.align_x, d.align_y = text, size, "CENTER", "CENTER"
+    d.font = bpy.data.fonts.load("/System/Library/Fonts/Supplemental/Arial Rounded Bold.ttf")
+    o = bpy.data.objects.new("title", d)
+    o.location, o.rotation_euler = at, (math.radians(90), 0, 0)
+    bpy.context.scene.collection.objects.link(o)
+    m = paint("i_title", (0.86, 0.92, 1.0), 1, 1.0)
+    m.node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value = (0, 0, 0, 1)
+    d.materials.append(m)
 
 
 def drift(x, y):
@@ -170,16 +184,17 @@ if __name__ == "__main__":
     contents(mark, {"images": [{"filename": f"mark@{k}x.png", "idiom": "universal", "scale": f"{k}x"} for k in (2, 3)]})
     contents(back, {"colors": [{"idiom": "universal", "color": {"color-space": "srgb", "components": {"red": "0.040", "green": "0.062", "blue": "0.125", "alpha": "1.000"}}}]})
 
-    reset()
-    world((0.13, 0.25, 0.68), 0.42)
-    s = shovel()
-    s.location, s.rotation_euler = (-0.12, 0.0, -0.06), (math.radians(-6), math.radians(11), math.radians(-14))
-    snow()
-    sky()
-    light("AREA", (-3.2, -3.6, 4.2), (0, 0, 0.7), 95, (0.55, 0.72, 1.0), 1.4)
-    light("AREA", (2.8, 2.6, 1.5), (0, -0.3, 0.7), 210, (1.0, 0.42, 0.14), 1.4)
-    light("AREA", (-2.6, 2.4, 2.6), (0, 0, 1.2), 110, (1.0, 0.62, 0.40), 1.2)
-    shoot(os.path.join(icon, "icon.png"), 1024, False, (0, -6.2, 1.55), (0.0, 0, 1.06), 82)
+    if "mark" not in sys.argv:
+        reset()
+        world((0.13, 0.25, 0.68), 0.42)
+        s = shovel()
+        s.location, s.rotation_euler = (-0.12, 0.0, -0.06), (math.radians(-6), math.radians(11), math.radians(-14))
+        snow()
+        sky()
+        light("AREA", (-3.2, -3.6, 4.2), (0, 0, 0.7), 95, (0.55, 0.72, 1.0), 1.4)
+        light("AREA", (2.8, 2.6, 1.5), (0, -0.3, 0.7), 210, (1.0, 0.42, 0.14), 1.4)
+        light("AREA", (-2.6, 2.4, 2.6), (0, 0, 1.2), 110, (1.0, 0.62, 0.40), 1.2)
+        shoot(os.path.join(icon, "icon.png"), 1024, False, (0, -6.2, 1.55), (0.0, 0, 1.06), 82)
 
     reset()
     world((0.5, 0.62, 0.95), 0.9)
@@ -187,5 +202,7 @@ if __name__ == "__main__":
     s.rotation_euler = (math.radians(-6), math.radians(11), math.radians(-14))
     light("AREA", (-3.2, -3.6, 4.2), (0, 0, 0.7), 330, (0.8, 0.88, 1.0), 2.2)
     light("AREA", (2.8, 2.6, 1.5), (0, -0.3, 0.7), 420, (1.0, 0.55, 0.25), 1.6)
+    s.location = (-0.2, 0, 0.12)
+    title("Clean Snow", (0, 0, -0.42), 0.56)
     for k in (2, 3):
-        shoot(os.path.join(mark, f"mark@{k}x.png"), 140 * k, True, (0, -6.2, 1.55), (0.2, 0, 1.12), 82)
+        shoot(os.path.join(mark, f"mark@{k}x.png"), 220 * k, True, (0, -9.0, 1.0), (0, 0, 1.0), 82)

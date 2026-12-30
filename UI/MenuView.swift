@@ -60,13 +60,21 @@ struct NightsView: View {
     }
 
     private var card: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            summary
+            if gate == .open { ToolRow(progress: campaign.progress, current: campaign.progress.tool, pick: campaign.equip) }
+        }
+        .padding(16)
+        .background(.ultraThinMaterial, in: .rect(cornerRadius: 18))
+    }
+
+    private var summary: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Gecə \(plan.number) · \(plan.street.name)").font(.subheadline).foregroundStyle(.secondary)
             Text(plan.title).font(.title2.bold())
             Text(plan.news)
             switch gate {
-            case .open:
-                Label(campaign.progress.tool.name, systemImage: campaign.progress.tool.symbol).foregroundStyle(.tint)
+            case .open: EmptyView()
             case .needsNight(let number):
                 Label("Əvvəl \(number)-ci gecəni ən azı bir ulduzla bitir", systemImage: "lock.fill").foregroundStyle(.orange)
             case .needsRespect(let amount):
@@ -76,8 +84,6 @@ struct NightsView: View {
         }
         .fixedSize(horizontal: false, vertical: true)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(16)
-        .background(.ultraThinMaterial, in: .rect(cornerRadius: 18))
         .accessibilityElement(children: .combine)
     }
 

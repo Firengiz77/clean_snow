@@ -298,6 +298,174 @@ struct ToolTests {
         #expect(zip(grid.thickness, grid.blocked).allSatisfy { !$1 || $0 == 0 })
     }
 
+    // MARK: Gecənin ortasında dəyişmə
+
+    /// Yüklü alət dəyişəndə qarın ümumi miqdarı eyni qalır, havadakı qar da daxil.
+    @Test(arguments: [true, false])
+    func swappingToolsKeepsEverySnowflake(isFirstPerson: Bool) {
+        let s = GameSession()
+        s.isFirstPerson = isFirstPerson
+        s.startNight(seed: 2)
+        let total = s.totalSnow
+        var random = SeededRandom(seed: 5), swaps = 0, flying = 0, relocated = 0
+        for round in 0..<60 {
+            if !isFirstPerson { s.touchBegan(ground: s.world.shovel.position, roof: [100, 100]) }
+            for _ in 0..<40 {
+                if isFirstPerson {
+                    s.steer([.random(in: -1...1, using: &random), .random(in: 0.2...1, using: &random)])
+                } else {
+                    s.touchMoved(ground: s.world.shovel.position + [.random(in: -2...2, using: &random), .random(in: -2...2, using: &random)], roof: [100, 100])
+                }
+                s.update(dt: 1 / 60)
+            }
+            let before = s.totalSnow, wasFlying = s.world.airborneVolume, old = s.world.shovel.position, tool = Tool.allCases[(round + 1) % 4]
+            #expect(s.change(to: tool))
+            #expect(s.tool == tool && !s.world.shovel.isDown)
+            #expect(s.totalSnow == before && s.world.airborneVolume == wasFlying)
+            #expect(s.world.shovel.config.bladeWidth == tool.config.bladeWidth && s.world.grid.config.throwReach == tool.config.throwReach)
+            #expect(s.world.grid.config.initialThickness == s.plan.snow)
+            // Yeni tiyə heç vaxt maşının və ya divarın içində qalmır.
+            #expect(s.world.shovel.bladeCells(on: s.world.grid).allSatisfy { !s.world.grid.blocked[$0] })
+            if wasFlying > 0 { flying += 1 }
+            if distance(old, s.world.shovel.position) > 0.01 { relocated += 1 }
+            swaps += 1
+            for _ in 0..<20 { s.update(dt: 1 / 60) }
+            #expect(abs(s.totalSnow - total) / total < 0.001)
+        }
+        #expect(swaps == 60 && flying > 0)
+        print("SWAP yerini dəyişən \(relocated), havada \(flying)")
+    }
+
+    /// Kürəyin qabağındakı yığın olduğu yerdə qalır və tökülür.
+    @Test func carriedSnowSpillsInPlace() {
+        let s = GameSession()
+        s.isFirstPerson = true
+        s.startNight(seed: 2)
+        s.steer([0, 1])
+        for _ in 0..<60 { s.update(dt: 1 / 60) }
+        let p = s.world.shovel.position, h = s.world.shovel.heading, grid = s.world.grid
+        func near() -> Float {
+            (0..<grid.thickness.count).reduce(0) { distance(grid.center($1 % grid.columns, $1 / grid.columns), p + h * 0.4) < 1.6 ? $0 + grid.thickness[$1] : $0 }
+        }
+        let before = near(), peak = grid.thickness(at: p + h * 0.15)
+        s.change(to: .breaker)
+        for _ in 0..<120 { s.update(dt: 1 / 60) }
+        #expect(near() > before * 0.97 && grid.thickness(at: p + h * 0.15) < peak)
+        // Bütün alətlər dərhal işləyir.
+        s.steer([0, 1])
+        for _ in 0..<30 { s.update(dt: 1 / 60) }
+        #expect(s.world.shovel.isDown && distance(s.world.shovel.position, p) > 0.3)
+    }
+
+    /// Dar yerdə geniş kürəyə keçən oyunçu ilişib qalmır.
+    @Test(arguments: Street.allCases)
+    func widestToolNeverGetsStuck(street: Street) {
+        let layout = street.layout
+        var random = SeededRandom(seed: 11), tried = 0
+        while tried < 60 {
+            var world = SnowWorld(layout: layout, config: Tool.breaker.config)
+            let b = layout.bounds
+            guard world.touchDown(at: [.random(in: b.minX..<b.maxX, using: &random), .random(in: b.minZ..<b.maxZ, using: &random)]),
+                  let free = world.grid.freeIndex(at: world.shovel.body), !world.grid.blocked[free] else { continue }
+            tried += 1
+            world.isDriving = true
+            let isSwapped = world.swapTool(to: Tool.wide.config), start = world.shovel
+            #expect(isSwapped)
+            guard isSwapped else { continue }
+            #expect(distance(start.body, start.position) < 1.76)
+            var moved: Float = 0
+            for input in [[0, 1], [0, -1], [1, 0], [-1, 0]] as [SIMD2<Float>] {
+                var other = world
+                other.steer = input
+                for _ in 0..<30 { other.update(dt: 1 / 60) }
+                moved = max(moved, distance(other.shovel.position, start.position))
+            }
+            #expect(moved > 0.1, "\(street) \(start.position) \(start.heading)")
+        }
+    }
+
+    @Test func clockSlowsWhileChoosing() {
+        let s = GameSession()
+        s.isFirstPerson = true
+        s.chooseTool()
+        #expect(!s.isChoosingTool)   // menyuda siyahı yoxdur
+        s.startNight(seed: 1)
+        func minutes(_ seconds: Int) -> Int {
+            func now() -> Int { let p = s.clockText.split(separator: ":").compactMap { Int($0) }; return p[0] * 60 + p[1] }
+            let from = now()
+            for _ in 0..<(seconds * 60) { s.update(dt: 1 / 60) }
+            return now() - from
+        }
+        let normal = minutes(20)
+        s.chooseTool()
+        let position = s.world.shovel.position
+        s.steer([0, 1])
+        let slow = minutes(20)
+        #expect(s.isChoosingTool && s.world.shovel.position == position)
+        #expect(slow > 0 && slow * 5 < normal)
+        s.change(to: .wide)
+        s.stopChoosing()
+        #expect(abs(minutes(20) - normal) <= 1)
+        // Fasilə siyahını bağlayır, fasilədə alət dəyişmir.
+        s.chooseTool()
+        s.pause()
+        #expect(!s.isChoosingTool && !s.change(to: .shovel) && s.tool == .wide)
+    }
+
+    @Test func onlyOwnedToolsAreSwappedAndRemembered() {
+        let store = ProgressStore(url: URL.temporaryDirectory.appending(path: "t-\(UUID().uuidString)/progress.json"))
+        var p = Progress()
+        (p.tools, p.knowsBasics) = ([.shovel, .breaker], true)
+        try? store.save(p)
+        let campaign = Campaign(store: store), s = GameSession()
+        campaign.start(s)
+        #expect(!campaign.swap(to: .blower, in: s) && s.tool == .shovel)
+        #expect(campaign.swap(to: .breaker, in: s) && s.tool == .breaker && store.load().tool == .breaker)
+        campaign.start(s)   // "Yenidən"
+        #expect(s.tool == .breaker)
+    }
+
+    /// Hər alətin öz işi var: 5 saniyədə təmizlənən sahə (m²).
+    @Test func everyToolWinsAtItsOwnJob() {
+        func cleared(_ tool: Tool, _ kind: SnowKind, depth: Float) -> Float {
+            var config = tool.config
+            config.initialThickness = depth
+            let grid = SnowGrid(config: config)
+            grid.fill { _ in kind }
+            var time: Float = 0
+            let half = config.bladeWidth / 2
+            // Yan-yana zolaqlar: hərəsi 4 m, işə vaxt bitənə qədər davam edir.
+            var lane = 0
+            while time < 5 {
+                var shovel = Shovel(position: [-4 + half + Float(lane) * config.bladeWidth, 6], config: config)
+                var passes = 0
+                while time < 5, passes < 12 {
+                    while time < 5, shovel.position.y > 2 { shovel.drive(dt: 1 / 60, input: [0, 1], isRaised: false, on: grid); time += 1 / 60 }
+                    passes += 1
+                    let x = shovel.position.x
+                    let left = stride(from: Float(2.4), to: 5.6, by: 0.1).count { grid.thickness(at: [x, $0]) >= 0.02 }
+                    if left < 4 { break }
+                    while time < 5, shovel.position.y < 6 { shovel.drive(dt: 1 / 60, input: [0, -1], isRaised: true, on: grid); time += 1 / 60 }
+                }
+                lane += 1
+            }
+            var area: Float = 0
+            for i in grid.thickness.indices where grid.thickness[i] < 0.02 {
+                let c = grid.center(i % grid.columns, i / grid.columns)
+                if c.y > 2, c.y < 6 { area += grid.cellArea }
+            }
+            return area
+        }
+        func best(_ kind: SnowKind, _ depth: Float) -> Tool {
+            let all = Tool.allCases.map { ($0, cleared($0, kind, depth: depth)) }
+            print("TOOL \(kind) \(depth):", all.map { "\($0.0) \($0.1)" }.joined(separator: ", "))
+            return all.max { $0.1 < $1.1 }!.0
+        }
+        #expect(best(.fresh, 0.1) == .wide)
+        #expect(best(.ice, 0.1) == .breaker)
+        #expect(best(.fresh, 0.5) == .blower)
+    }
+
     @Test func blowerThrowsSnowIntoDump() {
         let s = GameSession(plan: .practice, tool: .blower)
         s.isFirstPerson = true

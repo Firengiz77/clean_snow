@@ -22,6 +22,16 @@ enum Tool: String, CaseIterable, Codable, Sendable, Identifiable {
         }
     }
 
+    /// Seçim siyahısında: alət nədə güclüdür.
+    var strength: String {
+        switch self {
+        case .shovel: "Hər iş"
+        case .wide: "Təzə qar"
+        case .breaker: "Buz"
+        case .blower: "Böyük topa"
+        }
+    }
+
     var symbol: String {
         switch self {
         case .shovel: "rectangle.bottomhalf.filled"
@@ -55,9 +65,15 @@ enum Tool: String, CaseIterable, Codable, Sendable, Identifiable {
             c.bodyTurnRate = 2.1
             c.turnRate = 8
             c.followTime = 0.12
+            // Enli tiyə təzə qarı rahat aparır, ağırlığı dönəndə bilinir.
+            (c.heavyLoad, c.bodyHeavyLoad) = (0.65, 1.4)
         case .breaker:
             (c.hardBite, c.iceBite, c.hardDrag, c.iceDrag) = (40, 25, 0.1, 0.25)
             c.bladeWidth = 0.9
+            // Boş əldə yüngüldür, qar yığını isə onu tez saxlayır.
+            c.followTime = 0.07
+            c.bodyTurnRate = 3.2
+            (c.heavyLoad, c.bodyHeavyLoad) = (0.25, 0.45)
         case .blower:
             (c.hardBite, c.iceBite, c.hardDrag, c.iceDrag) = (14, 2, 0.3, 0.9)
             c.bladeWidth = 1.2
@@ -66,6 +82,8 @@ enum Tool: String, CaseIterable, Codable, Sendable, Identifiable {
             c.backSpeed = 3
             c.bodyTurnRate = 2.2
             c.maxSpeed = 5
+            // Mühərrik topanı udur, qabaqdakı yük onu demək olar yavaşlatmır.
+            (c.heavyLoad, c.bodyHeavyLoad) = (3, 4)
         }
         return c
     }

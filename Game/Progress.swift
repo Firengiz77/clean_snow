@@ -153,6 +153,14 @@ final class Campaign {
         return isBought
     }
 
+    /// Gecənin ortasında alınmış alətə keçir və onu yadda saxlayır.
+    @discardableResult
+    func swap(to tool: Tool, in session: GameSession) -> Bool {
+        guard progress.tools.contains(tool), session.change(to: tool) else { return false }
+        equip(tool)
+        return true
+    }
+
     func equip(_ tool: Tool) { change { $0.equip(tool) } }
     func learnedBasics() { change { $0.knowsBasics = true } }
 

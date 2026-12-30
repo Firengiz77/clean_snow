@@ -1,7 +1,7 @@
 #if DEBUG
 import Foundation
 
-/// Əvvəl/sonra şəkilləri üçün təkrarlanan səhnə: `-demo push|turn|car|back|ice|roof|find|walk`.
+/// Əvvəl/sonra şəkilləri üçün təkrarlanan səhnə: `-demo push|wall|again|turn|car|back|ice|roof|find|walk`.
 /// `-freeze 140` həmin kadrda vaxtı dayandırır: hərəkətin ortası da hər dəfə eyni çəkilir.
 /// Kadr vaxtı sabitdir, ona görə kamera hər dəfə eyni yerdə dayanır.
 @MainActor
@@ -14,13 +14,20 @@ final class DemoScript {
     /// Bu kadrda 2-ci maşının qarı yola itələnir.
     private var pushesRoofAt = -1
     private var findsItem = false
+    /// Bu kadrda gecə "Yenidən" düyməsi ilə olduğu kimi təzədən başlayır.
+    private var restartsAt = -1
     private let freeze = UserDefaults.standard.integer(forKey: "freeze")
 
     init?() {
         guard let name = UserDefaults.standard.string(forKey: "demo") else { return nil }
-        raised = name != "push" && name != "find"
+        raised = !["push", "find", "wall", "again"].contains(name)
         switch name {
         case "push": moves = [([0, 1], 110), ([0, -1], 26)]
+        // Uzun itələmə: yığın göz səviyyəsinə qalxır.
+        case "wall": moves = [([0, 1], 420)]
+        case "again":
+            moves = [([0, 1], 215)]
+            restartsAt = 110
         case "turn": moves = [([0, 1], 70), ([1, 0], 38)]
         case "car": moves = [([0, 1], 60), ([-1, 0], 40)]
         case "ice":
@@ -50,6 +57,7 @@ final class DemoScript {
             if findsItem { game.hideItemsAhead() }
         }
         if freeze > 0, frame >= freeze { return 0 }
+        if frame == restartsAt { game.startNight(seed: 1) }
         if frame == lowersAt { game.isShovelRaised = false }
         if frame == pushesRoofAt { game.pushRoof(car: 1, swipe: [-1, 0]) }
         var left = frame

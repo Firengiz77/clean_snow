@@ -8,11 +8,12 @@ struct RootView: View {
     @State private var menu = MenuState()
     @State private var showsDebug = false
     @State private var showsSettings = false
+    @State private var toolButton: CGRect?
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         ZStack {
-            GameView(session: session, settings: settings, meter: meter, isActive: scenePhase == .active, isReachable: isStreetActive, menu: menu)
+            GameView(session: session, settings: settings, meter: meter, isActive: scenePhase == .active, isReachable: isStreetActive, menu: menu, toolButton: toolButton)
                 .ignoresSafeArea()
             switch session.phase {
             case .menu:
@@ -20,7 +21,7 @@ struct RootView: View {
                     .onAppear(perform: preview)
                     .onChange(of: campaign.selected, preview)
             case .intro: if !session.isPaused || isHeld { IntroView(plan: session.plan, skip: session.skipIntro) }
-            case .playing, .morning: HUDView(session: session, meter: meter, openSettings: openSettings, openDebug: openDebug)
+            case .playing, .morning: HUDView(session: session, campaign: campaign, meter: meter, toolButton: $toolButton, openSettings: openSettings, openDebug: openDebug)
                     .accessibilityHidden(session.isPaused)
             case .result: if let result = session.result { results(result) }
             }
@@ -44,7 +45,7 @@ struct RootView: View {
         .sheet(isPresented: $showsDebug) { DebugMenuView(settings: settings, meter: meter) }
     }
 
-    private var isStreetActive: Bool { (session.phase == .playing || session.phase == .morning) && !session.isPaused }
+    private var isStreetActive: Bool { (session.phase == .playing || session.phase == .morning) && !session.isPaused && !session.isChoosingTool }
 
     private func results(_ result: NightResult) -> some View {
         let next = campaign.next.map { night in

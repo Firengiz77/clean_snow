@@ -31,6 +31,8 @@ final class StreetScene {
     private var shadowSize: Float = 0
     private var hasSky = false
     private var shownDawn: Float = -1
+    /// Qar materialına yazılan səhər payı: pillələrlə dəyişir ki, material hər kadrda qurulmasın.
+    private var snowDawn: Float = 0
     private(set) var layout: StreetLayout
     private(set) var street: Street
     private var visualStep = 0
@@ -80,6 +82,18 @@ final class StreetScene {
         guard shovel.show(tool) else { return }
         SurfaceLibrary.dress(shovel.root, visualStep: visualStep)
         sky.light(shovel.root)
+    }
+
+    /// Alətlərin modeli və teksturası əvvəlcədən hazırlanır ki, gecənin ortasında dəyişəndə kadr ilişməsin.
+    func warmTools() async {
+        for tool in Tool.allCases {
+            let names = ModelLibrary.tool(tool)
+            for name in [names.body, names.arms] + (tool == .blower ? [.chute] : []) {
+                await ModelLibrary.warm(name)
+                if let copy = ModelLibrary.clone(name) { SurfaceLibrary.dress(copy, visualStep: visualStep) }
+                await Task.yield()
+            }
+        }
     }
 
     /// Qarın rəng xəritəsini göstərən düz səth.
@@ -132,6 +146,11 @@ final class StreetScene {
         sky.show(dawn: dawn)
         guard hasSky, dawn != shownDawn else { return }
         shownDawn = dawn
+        let part = (dawn * 32).rounded() / 32
+        if part != snowDawn {
+            snowDawn = part
+            surface?.apply(visualStep: visualStep, quality: quality, dawn: part)
+        }
         moon.light.intensity = simd_mix(MoonShadow.moonIntensity * layout.light.moonPower, MoonShadow.dawnIntensity, dawn)
         moon.light.color = Self.color(simd_mix(layout.light.moon, SIMD3(1, 0.88, 0.80), SIMD3(repeating: dawn)))
     }
@@ -161,7 +180,7 @@ final class StreetScene {
         shovel.apply(isModelled: isModelled)
         props.isEnabled = visualStep >= 3
         furnitureBoxes.isEnabled = visualStep < 3
-        surface?.apply(visualStep: visualStep, quality: quality)
+        surface?.apply(visualStep: visualStep, quality: quality, dawn: snowDawn)
         particles?.entity.isEnabled = visualStep >= 10
         hasShadow = visualStep >= 6
         shadowSize = 0
