@@ -90,7 +90,7 @@ struct CampaignTests {
         #expect(Set(plans.map(\.title)).count == 10 && Set(plans.map(\.news)).count == 10 && Set(plans.map(\.story.text)).count == 10)
         #expect(!plans[0].hard && !plans[0].ice && plans[1].hard && !plans[1].ice && plans[2].ice)
         #expect(plans[3].street == .narrow && plans[8].wind == 1 && plans[8].fall > plans[5].fall && plans[6].crust)
-        #expect(Set(plans.map(\.street)) == Set(Street.allCases))
+        #expect(plans.prefix(3).map(\.street) == [.quiet, .bakery, .school])
         // Kolleksiya on gecəyə tam yığılır, nişan yalnız sonda çıxır.
         #expect(Set(plans.flatMap(\.items)) == Set(LostItemKind.allCases))
         #expect(plans.filter { $0.items.contains(.badge) }.map(\.number) == [10])
@@ -167,7 +167,7 @@ struct CampaignTests {
 
     @Test(arguments: Street.allCases)
     func streetIsConsistent(street: Street) throws {
-        let layout = street.layout, solid = layout.cars + layout.houses + layout.furniture.map(\.area)
+        let layout = street.layout, solid = layout.cars + layout.houses + layout.furniture.map(\.area) + layout.fixtures.map(\.area)
         for (i, a) in solid.enumerated() {
             #expect(a.minX >= layout.bounds.minX && a.maxX <= layout.bounds.maxX && a.minZ >= layout.bounds.minZ && a.maxZ <= layout.bounds.maxZ)
             for b in solid[(i + 1)...] { #expect(min(a.maxX, b.maxX) <= max(a.minX, b.minX) || min(a.maxZ, b.maxZ) <= max(a.minZ, b.minZ)) }
@@ -223,6 +223,12 @@ struct CampaignTests {
         }
         func car(_ z: Float, isRight: Bool) -> GroundRect? {
             layout.cars.first { ($0.center.x > road.center.x) == isRight && z > $0.minZ - 0.85 && z < $0.maxZ + 0.85 }
+        }
+        // Dar döngədə qar yalnız ortadan çıxır: əvvəl uclardan ortaya, sonra yanlara.
+        while plan.street == .bakery, s.phase == .playing {
+            for x in [-2.5, -1.4, -0.3] as [Float] { go([x, 10.6], raised: true, limit: 8); go([x, 0.8], raised: false, limit: 7) }
+            for x in [0.7, 1.7, 2.7] as [Float] { go([0.7, 0], raised: true, limit: 5); go([x, -10.4], raised: true, limit: 8); go([x, -0.8], raised: false, limit: 7) }
+            for z in [1.8, 0.7, -0.5, -1.7] as [Float] { go([-1.5, z], raised: true, limit: 5); go([4.8, z], raised: false, limit: 5) }
         }
         var up = true
         while s.phase == .playing {

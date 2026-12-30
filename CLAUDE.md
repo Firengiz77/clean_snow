@@ -27,6 +27,8 @@ blender -b -P tools/blender/step2.py -- <şəkil qovluğu>   # maşın, ev, kür
 blender -b -P tools/blender/step3.py -- <şəkil qovluğu>   # ağac, kol, hasar, qab, skamya, buz
 blender -b -P tools/blender/step4.py                      # Resources/Textures: normal map və ləkə teksturaları
 blender -b -P tools/blender/gear.py -- <şəkil qovluğu>    # mağazadakı alətlər, qarüfürənin borusu və əlləri, itmiş əşyalar
+blender -b -P tools/blender/maps.py                      # xəritələrin öz modelləri: çörəkxana, məktəb, səbət, sürüşkən, qar adam
+blender -b -P tools/blender/menu.py                      # ana menyunun əşyaları: başlıq lövhəsi, küçə lövhəsi, qaraj, qutu, poçt qutusu
 blender -b -P tools/blender/step8.py                      # Resources/Textures/sky_*: gecə və səhər HDRI-si (hesablanır, yüklənmir)
 blender -b -P tools/blender/icon.py                       # Resources/Assets.xcassets: ikon və açılış ekranı
 ```
@@ -45,13 +47,21 @@ Göyün keçidini dondurmaq üçün `-dawn 0.5`, istənilən yerdən baxmaq üç
 
 ## Gecələr
 
-- Gecələr `Resources/nights.json`-dadır (`Game/NightPlan.swift`), küçələr `Game/StreetLayout.swift`-də. Bütün küçələrin ölçüsü 12 x 24 m qalmalıdır, `Air.h` və `Ground.metal` ona bağlıdır.
+- Gecələr `Resources/nights.json`-dadır (`Game/NightPlan.swift`). Xəritələr `Resources/maps.json`-dadır (`Game/StreetMap.swift`), hələ köçürülməyən küçələr `Game/StreetLayout.swift`-də. Yeni xəritəni `MapTests` yoxlayır: qar ayrılmış yerlərə sığır, tiyə hər xanaya çatır.
+- Fənərlərin yeri və rəngi hava teksturasının ikinci sətrindədir (`NightSky.lampPixels`, `Air.h`), ən çoxu dörd fənər.
+- İtmiş əşyalar yalnız `Reach`-in tapdığı yerdə gizlənir.
+- Bütün küçələrin ölçüsü 12 x 24 m qalmalıdır, `Air.h` və `Ground.metal` ona bağlıdır.
 - Alətin bütün fərqi `Tool.config`-dədir (`hardBite`, `iceBite`, `bladeWidth`, `throwReach`), səsi `ShovelFeel`-dədir.
 - `SnowGrid.bonded` qarın yerə bərkimiş hissəsidir: özü sürüşmür, yalnız alət qoparır. Yağan qar `fallen`-də sayılır, qarüfürənin atdığı `SnowWorld.airborne`-dadır.
 - İrəliləyiş `Game/Progress.swift`-dədir, `Application Support/progress.json`-a yazılır. Yeni sahə `decodeIfPresent` ilə oxunmalıdır.
 - Gecəni və ya hədləri dəyişəndə `CampaignTests` adi kürəklə hər gecənin keçildiyini botla yoxlayır.
 
 Tələlər: `.lit` `CustomMaterial`-da `clearcoat` yuvasının teksturası ağ oxunur, `custom` və ya `specular` yuvasını işlət. Göyün işığını yalnız `ImageBasedLightReceiverComponent` alan modellər görür, yeni əşya `NightSky.light`-dan keçməlidir. `renderCallbacks` aktiv kamera yaranmamış yazılsa, RealityKit çökür (`GameView.connectPost`).
+
+## Ana menyu
+
+- Menyu 3D səhnədir: yerlər və kamera `Game/MenuStage.swift`-də (saf məntiq), görüntü `Render/MenuScene.swift`-də, görünməz düymələr `UI/MainMenuView.swift`-də. Əşya yerini dəyişəndə toxunma sahəsi də oradan hesablanır.
+- Gecədən əvvəl `GameSession.Phase.intro` xəritəni göstərir. Şəkil üçün: `-intro 0.35 -night 2`.
 
 ## Səs, qrafika səviyyəsi, buraxılış
 

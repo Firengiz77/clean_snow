@@ -4,7 +4,7 @@ import simd
 /// Bir gecənin gedişi. RealityKit-dən asılı deyil: görüntü bu obyekti oxuyur.
 @MainActor @Observable
 final class GameSession {
-    enum Phase: Equatable { case menu, playing, morning, result }
+    enum Phase: Equatable { case menu, intro, playing, morning, result }
 
     private(set) var phase = Phase.menu
     private(set) var isPaused = false
@@ -21,6 +21,9 @@ final class GameSession {
     private(set) var tool: Tool
     private(set) var layout: StreetLayout
     private(set) var rules: NightRules
+    /// Xəritənin tanıtımı: kamera küçənin üstündən keçir, saat hələ getmir.
+    static let introLength: Float = 6
+    @ObservationIgnored private(set) var introTime: Float = 0
     /// Yalnız ilk gecədə.
     private(set) var tutorial: Tutorial?
     @ObservationIgnored private var dumped: Float = 0
@@ -58,7 +61,7 @@ final class GameSession {
     var totalSnow: Double { roofs.reduce(world.grid.totalVolume) { $0 + Double($1.pendingVolume) } + world.airborneVolume }
 
     /// Göyün vəziyyəti: 0 gecə, 1 səhər. Adamlar yola çıxanda artıq işıqlıdır.
-    var dawn: Float { phase == .menu ? 0 : phase == .playing ? clock.dawn : 1 }
+    var dawn: Float { phase == .menu || phase == .intro ? 0 : phase == .playing ? clock.dawn : 1 }
 
     func startNight() { startNight(seed: .random(in: 0 ... .max)) }
 
@@ -70,13 +73,30 @@ final class GameSession {
         return world
     }
 
-    func startNight(_ plan: NightPlan, tool: Tool, teaches: Bool = false, seed: UInt64 = .random(in: 0 ... .max)) {
+    func startNight(_ plan: NightPlan, tool: Tool, teaches: Bool = false, showsIntro: Bool = false, seed: UInt64 = .random(in: 0 ... .max)) {
         self.plan = plan
         self.tool = tool
         layout = plan.layout
         rules = rules.adapted(to: plan)
         startNight(seed: seed)
         tutorial = teaches ? Tutorial(isFirstPerson: isFirstPerson) : nil
+        if showsIntro {
+            introTime = 0
+            phase = .intro
+        }
+    }
+
+    func skipIntro() {
+        guard phase == .intro else { return }
+        isPaused = false
+        phase = .playing
+    }
+
+    /// Menyuda seçilən gecənin küçəsi arxada görünür. Gecə başlayanda küçə artıq hazırdır.
+    func preview(_ plan: NightPlan, tool: Tool) {
+        guard phase == .menu, plan != self.plan || nightID == 0 else { return }
+        startNight(plan, tool: tool, seed: 1)
+        phase = .menu
     }
 
     /// Eyni gecəni eyni alətlə yenidən başladır.
@@ -104,7 +124,7 @@ final class GameSession {
     }
 
     func pause() {
-        guard phase == .playing || phase == .morning else { return }
+        guard phase == .playing || phase == .morning || phase == .intro else { return }
         touchEnded()
         isPaused = true
     }
@@ -192,6 +212,11 @@ final class GameSession {
 
     func update(dt rawDt: Float) {
         landedRoofs = []
+        if phase == .intro, !isPaused {
+            introTime += min(max(rawDt, 0), 0.25)
+            if introTime >= Self.introLength { skipIntro() }
+            return
+        }
         guard !isPaused, phase == .playing || phase == .morning else { return }
         let dt = min(max(rawDt, 0), 0.25)
         let before = world.shovel
@@ -240,6 +265,9 @@ final class GameSession {
     }
 
     #if DEBUG
+    /// Şəkil üçün tanıtımı bir anda dondurur.
+    func holdIntro(at share: Float) { introTime = share * Self.introLength; isPaused = true }
+
     /// Şəkil üçün: əşyalar kürəyin yolunda gizlənir.
     func hideItemsAhead() {
         items = plan.items.enumerated().map { i, kind in
@@ -268,15 +296,19 @@ final class GameSession {
 
     /// Əşyalar təmizlənən yerlərdə, bir-birindən və divarlardan aralı gizlənir.
     static func hideItems(_ kinds: [LostItemKind], layout: StreetLayout, grid: SnowGrid, using random: inout SeededRandom) -> [LostItem] {
-        let area = GroundRect(minX: layout.sidewalk.minX + 0.6, maxX: layout.road.maxX - 0.3,
+        let area = GroundRect(minX: min(layout.sidewalk.minX, layout.road.minX), maxX: layout.road.maxX - 0.3,
                               minZ: layout.bounds.minZ + 1, maxZ: layout.bounds.maxZ - 1)
+        let reach = Reach(grid: grid, from: layout.shovelStart)
         var items: [LostItem] = []
         for kind in kinds {
+            // Yer tapılmırsa, aralıq azalır: dövr həmişə bitir.
+            var gap: Float = 2
             while true {
+                gap = max(gap - 0.002, 0)
                 let p = SIMD2<Float>(.random(in: area.minX..<area.maxX, using: &random), .random(in: area.minZ..<area.maxZ, using: &random))
-                let isFree = !(layout.cars + layout.furniture.map(\.area)).contains { $0.expanded(by: 0.45).contains(p) }
+                let isFree = reach.contains(p) && (layout.isRoad(p) || layout.isSidewalk(p))
                     && distance(p, layout.shovelStart) > 1.5
-                    && items.allSatisfy { distance($0.position, p) > 2 }
+                    && items.allSatisfy { distance($0.position, p) > gap }
                 if isFree { items.append(LostItem(kind: kind, position: p)); break }
             }
         }

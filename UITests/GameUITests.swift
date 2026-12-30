@@ -14,14 +14,38 @@ final class GameUITests: XCTestCase {
             .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: to), withVelocity: 500, thenHoldForDuration: 0.6)
     }
 
+    /// Menyudakı "Oyna" lövhəsi, sonra xəritənin tanıtımı.
+    private func play(_ app: XCUIApplication, intro: String) {
+        app.buttons["Oyna"].tap()
+        XCTAssertTrue(app.staticTexts["mapName"].waitForExistence(timeout: 10))
+        capture(intro)
+        app.buttons["Başla"].tap()
+        XCTAssertTrue(app.staticTexts["percent"].waitForExistence(timeout: 10))
+    }
+
+    /// Başlığın qarı barmaqla silinir, düymələr yerində qalır.
+    func testTitleSnowIsWiped() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-progress", "new"]
+        app.launch()
+        XCTAssertTrue(app.buttons["Oyna"].waitForExistence(timeout: 30))
+        sleep(4)
+        capture("0-title-snow")
+        for y in stride(from: 0.12, through: 0.28, by: 0.035) { drag(app, CGVector(dx: 0.12, dy: y), CGVector(dx: 0.88, dy: y)) }
+        capture("0-title-wiped")
+        XCTAssertTrue(app.buttons["Oyna"].exists)
+        app.buttons["nights"].tap()
+        XCTAssertTrue(app.staticTexts["Gecələr"].waitForExistence(timeout: 5))
+    }
+
     func testNightFromMenuToResult() {
         let app = XCUIApplication()
         app.launchArguments = ["-nightSeconds", "45", "-firstPerson", "NO", "-progress", "new"]
         app.launch()
-        let start = app.buttons["Gecəyə başla"]
-        XCTAssertTrue(start.waitForExistence(timeout: 20))
+        XCTAssertTrue(app.buttons["Oyna"].waitForExistence(timeout: 30))
+        sleep(3)
         capture("0-menu")
-        start.tap()
+        play(app, intro: "0-map")
         XCTAssertEqual(app.staticTexts["percent"].label, "Təmizlənib: 0%")
 
         // Maşının qarı, sonra kürək.
@@ -57,8 +81,8 @@ final class GameUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-firstPerson", "YES", "-VISUAL_STEP", "12", "-progress", "new"]
         app.launch()
-        XCTAssertTrue(app.buttons["Gecəyə başla"].waitForExistence(timeout: 20))
-        app.buttons["Gecəyə başla"].tap()
+        XCTAssertTrue(app.buttons["Oyna"].waitForExistence(timeout: 30))
+        play(app, intro: "4-map")
         sleep(1)
         capture("5-eyes")
         func hold(_ to: CGVector, _ seconds: TimeInterval) {
@@ -88,18 +112,22 @@ final class GameUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["700 ₼ · daha 260 ₼ lazımdır"].waitForExistence(timeout: 5))
         capture("9-shop")
         app.buttons["Bağla"].tap()
-        XCTAssertTrue(app.buttons["Tapılanlar"].waitForExistence(timeout: 5))
-        app.buttons["Tapılanlar"].tap()
+        XCTAssertTrue(app.buttons["Kolleksiya"].waitForExistence(timeout: 5))
+        app.buttons["Kolleksiya"].tap()
         sleep(1)
         capture("10-collection")
         app.buttons["Bağla"].tap()
         sleep(1)
+        app.buttons["nights"].tap()
+        XCTAssertTrue(app.buttons["Hekayə"].waitForExistence(timeout: 5))
         app.buttons["Hekayə"].tap()
         sleep(1)
         capture("11-story")
         app.buttons["Bağla"].tap()
         sleep(1)
         app.buttons["Gecəyə başla"].tap()
+        XCTAssertTrue(app.buttons["Başla"].waitForExistence(timeout: 10))
+        app.buttons["Başla"].tap()
         sleep(3)
         capture("12-last-street")
         app.buttons["Fasilə və ayarlar"].tap()
@@ -108,7 +136,7 @@ final class GameUITests: XCTestCase {
         let quit = app.buttons["Gecəni burax və menyuya qayıt"]
         XCTAssertTrue(quit.waitForExistence(timeout: 5))
         quit.tap()
-        XCTAssertTrue(app.buttons["Gecəyə başla"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Oyna"].waitForExistence(timeout: 5))
     }
 
     /// VoiceOver: menyudakı hər düymənin adı və rolu var. Qrafika seçimi ayarlardadır.
@@ -116,10 +144,10 @@ final class GameUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-VISUAL_STEP", "12", "-progress", "full"]
         app.launch()
-        XCTAssertTrue(app.buttons["Gecəyə başla"].waitForExistence(timeout: 20))
+        XCTAssertTrue(app.buttons["Oyna"].waitForExistence(timeout: 30))
         let kinds: XCUIAccessibilityAuditType = [.sufficientElementDescription, .trait, .hitRegion]
         try app.performAccessibilityAudit(for: kinds)
-        for name in ["Alətlər", "Tapılanlar", "Hekayə", "Ayarlar"] {
+        for name in ["Alətlər", "Kolleksiya", "Ayarlar"] {
             app.buttons[name].tap()
             XCTAssertTrue(app.buttons["Bağla"].waitForExistence(timeout: 5))
             sleep(1)

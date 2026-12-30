@@ -133,9 +133,10 @@ final class Campaign {
     var next: NightPlan? { plans.first { $0.number == selected + 1 } }
     var pages: [NightPlan] { plans.filter { progress.isDone($0.number) } }
 
-    func start(_ session: GameSession) {
+    /// Eyni gecə təkrar başlayanda xəritə yenidən tanıdılmır.
+    func start(_ session: GameSession, showsIntro: Bool = true) {
         guard progress.gate(plan) == .open else { return }
-        session.startNight(plan, tool: progress.tool, teaches: !progress.knowsBasics)
+        session.startNight(plan, tool: progress.tool, teaches: !progress.knowsBasics, showsIntro: showsIntro)
     }
 
     /// Nəticə bir dəfə sayılır.

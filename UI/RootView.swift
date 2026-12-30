@@ -5,21 +5,26 @@ struct RootView: View {
     @State private var session = GameSession(rules: .launch)
     @State private var campaign = Campaign.launch()
     @State private var meter = PerformanceMeter()
+    @State private var menu = MenuState()
     @State private var showsDebug = false
     @State private var showsSettings = false
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         ZStack {
-            GameView(session: session, settings: settings, meter: meter, isActive: scenePhase == .active, isReachable: isStreetActive)
+            GameView(session: session, settings: settings, meter: meter, isActive: scenePhase == .active, isReachable: isStreetActive, menu: menu)
                 .ignoresSafeArea()
             switch session.phase {
-            case .menu: MenuView(campaign: campaign, start: { campaign.start(session) }, openSettings: { showsSettings = true })
+            case .menu:
+                MainMenuView(campaign: campaign, state: menu, start: { menu.showsNights = false; campaign.start(session) }, openSettings: { showsSettings = true })
+                    .onAppear(perform: preview)
+                    .onChange(of: campaign.selected, preview)
+            case .intro: if !session.isPaused || isHeld { IntroView(plan: session.plan, skip: session.skipIntro) }
             case .playing, .morning: HUDView(session: session, meter: meter, openSettings: openSettings, openDebug: openDebug)
                     .accessibilityHidden(session.isPaused)
             case .result: if let result = session.result { results(result) }
             }
-            if session.isPaused, !showsSettings, !showsDebug {
+            if session.isPaused, !isHeld, !showsSettings, !showsDebug {
                 PauseView(resume: session.resume, quit: session.quit)
             }
         }
@@ -45,10 +50,28 @@ struct RootView: View {
         let next = campaign.next.map { night in
             (gate: campaign.progress.gate(night), go: { campaign.selected = night.number; campaign.start(session) })
         }
-        return ResultView(plan: session.plan, result: result, next: next, again: { campaign.start(session) }, menu: {
+        return ResultView(plan: session.plan, result: result, next: next, again: { campaign.start(session, showsIntro: false) }, menu: {
             if let next, next.gate == .open { campaign.selected += 1 }
             session.quit()
         })
+    }
+
+    #if DEBUG
+    /// `-intro 0.4 -night 2`: xəritənin tanıtımını həmin anda dondurur.
+    private let isHeld = UserDefaults.standard.float(forKey: "intro") > 0
+    #else
+    private let isHeld = false
+    #endif
+
+    /// Menyunun arxasında seçilən gecənin küçəsi görünür.
+    private func preview() {
+        #if DEBUG
+        if isHeld, let plan = campaign.plans.first(where: { $0.number == max(UserDefaults.standard.integer(forKey: "night"), 1) }) {
+            session.startNight(plan, tool: .shovel, showsIntro: true, seed: 1)
+            return session.holdIntro(at: UserDefaults.standard.float(forKey: "intro"))
+        }
+        #endif
+        if campaign.progress.gate(campaign.plan) == .open { session.preview(campaign.plan, tool: campaign.progress.tool) }
     }
 
     private func openSettings() { session.pause(); showsSettings = true }

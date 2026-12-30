@@ -9,6 +9,8 @@ enum ModelLibrary {
         case carSedanSnow = "car_sedan_snow", carHatchSnow = "car_hatch_snow", carWagonSnow = "car_wagon_snow"
         case houseBrick = "house_brick", houseSiding = "house_siding", housePlaster = "house_plaster"
         case lamp, shovel, arms
+        case bakery = "house_bakery", school, hoop, snowman, crates, slide, kennel
+        case menuTitle = "menu_title", menuSign = "menu_sign", menuGarage = "menu_garage", menuChest = "menu_chest", menuMailbox = "menu_mailbox"
         case wide = "tool_wide", breaker = "tool_breaker", blower = "tool_blower", chute = "tool_blower_chute", blowerArms = "arms_blower"
     }
 

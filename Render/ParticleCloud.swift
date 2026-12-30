@@ -76,10 +76,11 @@ final class ParticleCloud {
             for roof in game.roofs { spray.slide(roof, dt: dt) }
             for i in game.landedRoofs { spray.land(game.roofs[i], rules: game.rules) }
         }
-        write(pose, shovel: game.world.shovel, dawn: game.dawn, wind: game.phase == .menu ? 0 : isCalm ? min(game.plan.wind, 0.3) : game.plan.wind)
+        write(pose, shovel: game.world.shovel, dawn: game.dawn, layout: game.layout, wind: game.phase == .menu || game.phase == .intro ? 0 : isCalm ? min(game.plan.wind, 0.3) : game.plan.wind)
     }
 
-    private func write(_ pose: ViewPose, shovel: Shovel, dawn: Float, wind: Float) {
+    private func write(_ pose: ViewPose, shovel: Shovel, dawn: Float, layout: StreetLayout, wind: Float) {
+        let heads = layout.lamps.prefix(StreetLamp.limit).map(\.head), glow = layout.light.lamp * [0.95, 0.795, 0.64]
         let right = normalize(cross(pose.forward, SIMD3<Float>(0, 1, 0))), up = cross(right, pose.forward)
         // Yuxarıdan baxışda bütün küçəyə, gözdən baxışda oyunçunun ətrafına yağır.
         let isHigh = pose.eye.y > 4, look = SIMD2(pose.forward.x, pose.forward.z)
@@ -99,7 +100,7 @@ final class ParticleCloud {
                 // Kameranın lap yanındakı hissəcik ekranı örtməsin.
                 let near = min(max((distance - 0.35) / 0.9, 0), 1)
                 let a = alpha * near * (radius / size)
-                let c = Self.light(at: p, dawn: dawn) * tint
+                let c = Self.light(at: p, dawn: dawn, lamps: heads, glow: glow) * tint
                 let x = (right * cos(turn) + up * sin(turn)) * size * streak, y = (up * cos(turn) - right * sin(turn)) * size
                 for k in 0..<4 {
                     let u: Float = k & 1 == 0 ? 0 : 1, v: Float = k & 2 == 0 ? 0 : 1
@@ -133,11 +134,11 @@ final class ParticleCloud {
     }
 
     /// Hissəcik işıqlanmır, ona görə ay, səhər və yaxın fənərin rəngi burada hesablanır.
-    nonisolated static func light(at p: SIMD3<Float>, dawn: Float) -> SIMD3<Float> {
+    nonisolated static func light(at p: SIMD3<Float>, dawn: Float, lamps: [SIMD3<Float>], glow: SIMD3<Float>) -> SIMD3<Float> {
         var c = simd_mix(SIMD3<Float>(0.42, 0.52, 0.74), SIMD3<Float>(0.78, 0.74, 0.76), SIMD3(repeating: dawn))
-        for z in StreetScene.lampRows {
-            let d = p - SIMD3(5.15, 3.8, z)
-            c += SIMD3(0.95, 0.62, 0.32) * exp(-dot(d, d) * 0.16)
+        for lamp in lamps {
+            let d = p - lamp
+            c += glow * exp(-dot(d, d) * 0.16)
         }
         return c
     }

@@ -66,11 +66,11 @@ struct Coverage {
     let cells: [Int]
 
     init(grid: SnowGrid, layout: StreetLayout, rules: NightRules) {
-        let zones = [layout.road] + layout.doors + layout.cars.map { $0.expanded(by: rules.carMargin) }
+        let zones = layout.doors + layout.cars.map { $0.expanded(by: rules.carMargin) }
         cells = (0..<grid.thickness.count).filter { i in
             guard !grid.blocked[i] else { return false }
             let p = grid.center(i % grid.columns, i / grid.columns)
-            return zones.contains { $0.contains(p) } && !layout.dumps.contains { $0.contains(p) }
+            return (layout.isRoad(p) || zones.contains { $0.contains(p) }) && !layout.dumps.contains { $0.contains(p) }
         }
     }
 

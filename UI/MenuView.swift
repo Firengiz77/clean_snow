@@ -1,12 +1,13 @@
 import SwiftUI
 
-struct MenuView: View {
+/// Gecə seçimi və hekayə. Ana menyudan açılır.
+struct NightsView: View {
     @Bindable var campaign: Campaign
     let start: () -> Void
-    let openSettings: () -> Void
+    let close: () -> Void
     @State private var sheet: Sheet?
 
-    private enum Sheet: Identifiable { case tools, collection, story; var id: Self { self } }
+    private enum Sheet: Identifiable { case story; var id: Self { self } }
 
     private var plan: NightPlan { campaign.plan }
     private var gate: Progress.Gate { campaign.progress.gate(plan) }
@@ -16,7 +17,7 @@ struct MenuView: View {
             VStack(spacing: 14) {
                 BalanceView(progress: campaign.progress)
                 Spacer(minLength: 0)
-                Text("Səhərə qədər").font(.largeTitle.bold()).accessibilityAddTraits(.isHeader)
+                Text("Gecələr").font(.largeTitle.bold()).accessibilityAddTraits(.isHeader)
                 nights
                 card
                 Button(action: start) { Text("Gecəyə başla").frame(maxWidth: .infinity) }
@@ -24,12 +25,10 @@ struct MenuView: View {
                     .disabled(gate != .open)
                 Spacer(minLength: 0)
                 HStack(spacing: 10) {
-                    tile("Alətlər", campaign.progress.tool.symbol) { sheet = .tools }
-                    tile("Tapılanlar", "shippingbox.fill") { sheet = .collection }
                     tile("Hekayə", "book.fill") { sheet = .story }
-                    tile("Ayarlar", "gearshape.fill", action: openSettings)
+                    tile("Geri", "chevron.backward", action: close)
                 }
-                // Dörd düymə bir sıradadır: bundan iri yazı sığmır, adları VoiceOver oxuyur.
+                // Düymələr bir sıradadır: bundan iri yazı sığmır, adları VoiceOver oxuyur.
                 .dynamicTypeSize(...DynamicTypeSize.xxLarge)
             }
             .controlSize(.large)
@@ -39,8 +38,6 @@ struct MenuView: View {
         .background(.black.opacity(0.55))
         .sheet(item: $sheet) { sheet in
             switch sheet {
-            case .tools: ToolsView(campaign: campaign)
-            case .collection: CollectionView(progress: campaign.progress)
             case .story: StoryView(pages: campaign.pages, total: campaign.plans.count)
             }
         }

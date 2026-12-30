@@ -18,7 +18,7 @@ void skySurface(realitykit::surface_parameters params) {
         float low = 0.85 * exp(-max(d.y, 0.0) * 9);
         float3 eye = eyePosition(params);
         float3 hazy = mix(float3(color), horizon(maps.custom(), d), low);
-        color = half3(mix(hazy, lampWarm, 0.22 * lampGlow(eye, d, 60) * airLayer(eye)));
+        color = half3(mix(hazy, lampWarm(maps.custom()), 0.22 * lampGlow(maps.custom(), eye, d, 60) * airLayer(eye)));
     }
     params.surface().set_emissive_color(color);
 }

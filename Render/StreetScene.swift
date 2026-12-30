@@ -13,6 +13,8 @@ final class StreetScene {
     private var models = Entity()
     /// Küçəyə aid hər şey. Növbəti gecənin küçəsi başqadırsa, yenidən qurulur.
     private var town = Entity()
+    /// Hər iki tərəfdən divarla bağlı xəritədə yuxarıdan baxanda alçalan binalar.
+    private var walls: [Entity] = []
     /// VISUAL_STEP 3. Ondan əvvəl səkidəki əşyalar kutu kimi görünür, çünki toqquşmaları var.
     private var props = Entity()
     private var furnitureBoxes = Entity()
@@ -67,7 +69,7 @@ final class StreetScene {
         self.layout = layout
         town.removeFromParent()
         (town, boxes, models, props, furnitureBoxes) = (Entity(), Entity(), Entity(), Entity(), Entity())
-        (flatSnow, surface, ground, yards) = (nil, nil, nil, [])
+        (flatSnow, surface, ground, yards, walls) = (nil, nil, nil, [], [])
         buildTown()
         showSnow(map, grid: grid)
         apply(visualStep: visualStep, quality: quality)
@@ -97,7 +99,7 @@ final class StreetScene {
     }
 
     static func shadeTexture(_ layout: StreetLayout) -> TextureResource? {
-        let lamps = lampRows.map { SIMD2<Float>(layout.bounds.maxX + 0.25, $0) }
+        let lamps = layout.lamps.filter(\.hasPost).map { SIMD2<Float>($0.x, $0.z) }
         let shade = GroundShade(layout: layout, props: PropPlan.make(layout: layout), lamps: lamps)
         guard let queue = MTLCreateSystemDefaultDevice()?.makeCommandQueue(),
               let texture = GridTexture(columns: GroundShade.columns, rows: GroundShade.rows, format: .rgba8Unorm, queue: queue) else { return nil }
@@ -130,12 +132,13 @@ final class StreetScene {
         sky.show(dawn: dawn)
         guard hasSky, dawn != shownDawn else { return }
         shownDawn = dawn
-        moon.light.intensity = simd_mix(MoonShadow.moonIntensity, MoonShadow.dawnIntensity, dawn)
-        moon.light.color = Self.color(simd_mix(SIMD3(0.72, 0.82, 1), SIMD3(1, 0.88, 0.80), SIMD3(repeating: dawn)))
+        moon.light.intensity = simd_mix(MoonShadow.moonIntensity * layout.light.moonPower, MoonShadow.dawnIntensity, dawn)
+        moon.light.color = Self.color(simd_mix(layout.light.moon, SIMD3(1, 0.88, 0.80), SIMD3(repeating: dawn)))
     }
 
     func loadSky() async {
         await sky.load()
+        shownDawn = -1
         sky.light(root)
     }
 
@@ -163,11 +166,12 @@ final class StreetScene {
         hasShadow = visualStep >= 6
         shadowSize = 0
         if !hasShadow { moon.shadow = nil }
-        moon.light.intensity = hasShadow ? MoonShadow.moonIntensity : 1800
-        moon.light.color = Self.color([0.72, 0.82, 1])
+        moon.light.intensity = (hasShadow ? MoonShadow.moonIntensity : 1800) * layout.light.moonPower
+        moon.light.color = Self.color(layout.light.moon)
         hasSky = visualStep >= 8
         shownDawn = -1
         sky.apply(visualStep: visualStep)
+        sky.show(lamps: layout.lamps, light: layout.light)
         sky.light(root)
         for yard in yards { yard.model?.materials = [ground?.yard(visualStep: visualStep) ?? Self.yardPlain] }
         for part in [models, props, shovel.root] { SurfaceLibrary.dress(part, visualStep: visualStep) }
@@ -217,7 +221,7 @@ final class StreetScene {
         for dump in layout.dumps {
             let isRight = dump.center.x > 0
             let x = isRight ? dump.maxX - 0.15 : dump.minX + 0.4
-            for z in isRight ? [-7, 0, 7] as [Float] : [dump.center.y] {
+            for z in isRight ? ([-7, 0, 7] as [Float]).filter({ $0 > dump.minZ + 0.3 && $0 < dump.maxZ - 0.3 }) : [dump.center.y] {
                 let sign = Entity()
                 sign.position = [x, 0, z]
                 // Üzü küçəyə tərəf çəpəki.
@@ -266,6 +270,9 @@ final class StreetScene {
     }
 
     private func buildProps() {
+        for item in layout.fixtures {
+            furnitureBoxes.addChild(Self.box([item.area.size.x, item.height, item.area.size.y], .darkGray, at: [item.area.center.x, item.height / 2, item.area.center.y]))
+        }
         for item in layout.furniture {
             let height: Float = item.kind == .bench ? 0.45 : 0.95
             furnitureBoxes.addChild(Self.box([item.area.size.x, height, item.area.size.y], .darkGray, at: [item.area.center.x, height / 2, item.area.center.y]))
@@ -275,20 +282,34 @@ final class StreetScene {
         town.addChild(props)
     }
 
-    private func addModel(_ name: ModelLibrary.Name, x: Float, z: Float, turn: Float = 0) {
-        guard let e = ModelLibrary.clone(name) else { return }
+    /// Yuxarıdan baxışda damlar qar yerlərini örtməsin. `t`: 0 yuxarıdan, 1 gözdən.
+    func lowerWalls(_ t: Float) {
+        for wall in walls { wall.scale.y = 0.4 + 0.6 * t }
+    }
+
+    @discardableResult
+    private func addModel(_ name: ModelLibrary.Name, x: Float, z: Float, turn: Float = 0) -> Entity? {
+        guard let e = ModelLibrary.clone(name) else { return nil }
         let holder = Entity()
         holder.addChild(e)
         holder.position = [x, 0, z]
         holder.orientation = simd_quatf(angle: turn, axis: [0, 1, 0])
         models.addChild(holder)
+        return holder
     }
 
     private func buildModels() {
         for (i, car) in layout.cars.enumerated() { addModel(ModelLibrary.car(i), x: car.center.x, z: car.center.y) }
         // Ön divar x = 0-dadır, dərinlik küçədən kənara gedir.
-        for (house, name) in zip(layout.houses, [ModelLibrary.Name.houseBrick, .houseSiding]) {
-            addModel(name, x: house.maxX, z: house.center.y)
+        for house in layout.placedBuildings {
+            guard let name = ModelLibrary.Name(rawValue: house.model) else { continue }
+            let model = addModel(name, x: house.x, z: house.z, turn: house.turn * .pi / 180)
+            if let model, layout.houses.count > 2 { walls.append(model) }
+            addSign(to: house, parent: model)
+        }
+        for item in layout.fixtures {
+            guard let name = ModelLibrary.Name(rawValue: item.model) else { continue }
+            addModel(name, x: item.area.center.x, z: item.area.center.y, turn: item.turn * .pi / 180)
         }
         let b = layout.bounds
         for (name, house) in zip([ModelLibrary.Name.housePlaster, .houseSiding, .houseBrick, .housePlaster], PropPlan.farHouses) {
@@ -298,13 +319,34 @@ final class StreetScene {
             addModel(name, x: x, z: b.minZ - 10, turn: -.pi / 2)
             addModel(name, x: -x, z: b.maxZ + 10, turn: .pi / 2)
         }
-        for z in Self.lampRows { addModel(.lamp, x: b.maxX + 0.25, z: z) }
+        // Modelin başı -x tərəfə uzanır.
+        for lamp in layout.lamps where lamp.hasPost { addModel(.lamp, x: lamp.x, z: lamp.z, turn: (lamp.turn - 180) * .pi / 180) }
+    }
+
+    /// Binanın öz lövhəsindəki yazı.
+    private func addSign(to house: Building, parent: Entity?) {
+        guard let parent, let (text, at, size) = ["house_bakery": ("ÇÖRƏK", SIMD3<Float>(0.085, 3.02, 1.2), Float(0.34)),
+                                      "school": ("MƏKTƏB", SIMD3<Float>(0.105, 3.32, 0), Float(0.4))][house.model] else { return }
+        let label = Self.text(text, size: size, color: UIColor(red: 1, green: 0.93, blue: 0.78, alpha: 1))
+        label.position = at
+        label.orientation = simd_quatf(angle: .pi / 2, axis: [0, 1, 0])
+        parent.addChild(label)
+    }
+
+    /// Ortası sıfır nöqtəsində olan, üzü +z-ə baxan yazı. `size` baş hərfin hündürlüyüdür.
+    static func text(_ string: String, size: Float, color: UIColor, depth: Float = 0.012) -> Entity {
+        let plain = UIFont.systemFont(ofSize: CGFloat(size / 0.7), weight: .heavy)
+        let font = plain.fontDescriptor.withDesign(.rounded).map { UIFont(descriptor: $0, size: 0) } ?? plain
+        let mesh = MeshResource.generateText(string, extrusionDepth: depth, font: font)
+        let label = ModelEntity(mesh: mesh, materials: [UnlitMaterial(color: color)]), holder = Entity()
+        label.position = -mesh.bounds.center
+        label.components.set(DynamicLightShadowComponent(castsShadow: false))
+        holder.addChild(label)
+        return holder
     }
 
     static let yardColor = UIColor(red: 0.42, green: 0.5, blue: 0.64, alpha: 1)
     private static let yardPlain = SimpleMaterial(color: yardColor, roughness: 0.9, isMetallic: false)
-
-    nonisolated static let lampRows: [Float] = [-10.5, -3.5, 3.5, 10.5]
 
     /// Göz səviyyəsindən küçənin ardı boş qalmasın: uzaq yer, evlər və fənərlər.
     private func buildSurroundings() {
@@ -335,18 +377,20 @@ final class StreetScene {
             house([x, -22], [5.6, 4 + Float(i % 2) * 1.4, 4], 0.22, facing: [0, 1])
             house([x, 22], [5.6, 4 + Float((i + 1) % 2) * 1.2, 4], 0.22, facing: [0, -1])
         }
-        for z in Self.lampRows {
-            let x = b.maxX + 0.25
-            boxes.addChild(ShovelModel.limb([x, 0, z], [x, 4, z], 0.05, .darkGray))
-            boxes.addChild(ShovelModel.limb([x, 4, z], [x - 1.1, 4.1, z], 0.035, .darkGray))
-            let bulb = Self.box([0.4, 0.1, 0.22], .white, at: [x - 1.1, 4.05, z], corner: 0.04)
-            bulb.model?.materials = [UnlitMaterial(color: UIColor(red: 1, green: 0.87, blue: 0.65, alpha: 1))]
-            boxes.addChild(bulb)
+        for post in layout.lamps.prefix(StreetLamp.limit) {
+            let head = post.head
+            if post.hasPost {
+                boxes.addChild(ShovelModel.limb([post.x, 0, post.z], [post.x, 4, post.z], 0.05, .darkGray))
+                boxes.addChild(ShovelModel.limb([post.x, 4, post.z], [head.x, 4.1, head.z], 0.035, .darkGray))
+                let bulb = Self.box([0.4, 0.1, 0.22], .white, at: [head.x, 4.05, head.z], corner: 0.04)
+                bulb.model?.materials = [UnlitMaterial(color: UIColor(red: 1, green: 0.87, blue: 0.65, alpha: 1))]
+                boxes.addChild(bulb)
+            }
             let lamp = PointLight()
-            lamp.light.color = UIColor(red: 1, green: 0.78, blue: 0.5, alpha: 1)
-            lamp.light.intensity = 22000
-            lamp.light.attenuationRadius = 9
-            lamp.position = [x - 1.1, 3.8, z]
+            lamp.light.color = Self.color(layout.light.lamp)
+            lamp.light.intensity = (post.hasPost ? 22000 : 9000) * layout.light.lampPower
+            lamp.light.attenuationRadius = post.hasPost ? 9 : 6
+            lamp.position = head
             town.addChild(lamp)
         }
     }

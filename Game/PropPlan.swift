@@ -1,7 +1,7 @@
 import Foundation
 import simd
 
-enum PropKind: String, CaseIterable, Sendable {
+enum PropKind: String, CaseIterable, Codable, Sendable {
     case tree, bush, fence, bin, bench, icicles
 
     var templates: Int {
@@ -116,6 +116,14 @@ enum PropPlan {
         add(.tree, b.minX - 4.0, 1.0, size: 1...1.2)
         add(.bush, b.minX - 1.2, 1.3)
 
+        // Xəritənin öz binası, fənəri və ya əşyası duran yerdə heç nə bitmir.
+        if !layout.buildings.isEmpty {
+            let taken = layout.buildings.map(\.footprint) + layout.fixtures.map(\.area)
+                + layout.lamps.map { GroundRect(minX: $0.x, maxX: $0.x, minZ: $0.z, maxZ: $0.z) }
+            let seats = layout.furniture.count
+            all = all.enumerated().filter { i, prop in i < seats || !taken.contains { $0.expanded(by: prop.kind == .fence ? 0.1 : 0.45).contains(prop.ground) } }.map(\.element)
+        }
+
         // Buz salxımları: dam kənarları boyunca, aralıq və uzunluq fərqlidir.
         func eave(x: Float, y: Float, from: Float, to: Float) {
             var z = from + 0.6
@@ -126,7 +134,9 @@ enum PropPlan {
                 z += number(0.8...1.9)
             }
         }
-        for house in layout.houses { eave(x: house.maxX + 0.27, y: 2.99, from: house.minZ, to: house.maxZ) }
+        for house in layout.placedBuildings where house.turn == 0 || house.turn == 180 {
+            if let y = house.eave { eave(x: house.x + (house.turn == 0 ? 0.27 : -0.27), y: y, from: house.z - 4.75, to: house.z + 4.75) }
+        }
         for (center, height) in Self.farHouses { eave(x: b.maxX + 3.2 - 0.27, y: height - 0.21, from: center - 4.7, to: center + 4.7) }
         return all
     }

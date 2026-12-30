@@ -19,6 +19,7 @@ final class NightSky {
     private let air: GridTexture?
     private let bands: [SIMD4<UInt8>]
     private var dawn: Float = -1
+    private var exposure: Float = 0
 
     /// İşığın gücü, 2-nin qüvvəti.
     static let nightExponent: Float = 2.1
@@ -26,7 +27,7 @@ final class NightSky {
 
     init() {
         let queue = MTLCreateSystemDefaultDevice()?.makeCommandQueue()
-        air = queue.flatMap { GridTexture(columns: Self.airColumns, rows: 1, format: .rgba8Unorm_srgb, queue: $0) }
+        air = queue.flatMap { GridTexture(columns: Self.airColumns, rows: 2, format: .rgba8Unorm_srgb, queue: $0) }
         bands = Self.airBands()
         SurfaceLibrary.air = air?.texture
         dome = ModelEntity(mesh: .generateSphere(radius: 150), materials: [])
@@ -68,6 +69,26 @@ final class NightSky {
     /// Günbəz həmişə gözün ətrafındadır, ona görə göyə yaxınlaşmaq olmur.
     func follow(_ eye: SIMD3<Float>) { dome.position = eye }
 
+    /// Xəritənin fənərləri dumanda parlayır, `exposure` isə göyün işığına əlavədir.
+    func show(lamps: [StreetLamp], light: MapLight) {
+        exposure = light.sky
+        dawn = -1
+        guard let air else { return }
+        for (i, pixel) in Self.lampPixels(lamps, light).enumerated() { air.pixels[Self.airColumns + i] = pixel }
+    }
+
+    /// x və z 0,1 m, y isə 0,02 m addımla yazılır; y = 0 fənər yoxdur (Air.h).
+    static func lampPixels(_ lamps: [StreetLamp], _ light: MapLight) -> [SIMD4<UInt8>] {
+        func byte(_ v: Float) -> UInt8 { UInt8(min(max(v.rounded(), 0), 255)) }
+        let places = (0..<StreetLamp.limit).map { i -> SIMD4<UInt8> in
+            guard i < lamps.count else { return [0, 0, 0, 255] }
+            let p = lamps[i].head
+            return [byte((p.x + 12.8) * 10), byte(p.y * 50), byte((p.z + 12.8) * 10), 255]
+        }
+        let c = light.lamp * SIMD3(0.95, 0.77, 0.60) * 255
+        return places + [[byte(c.x), byte(c.y), byte(c.z), 255]]
+    }
+
     /// 0 gecə, 1 səhər. Dəyişiklik gözə görünməyən kiçik pillələrlə yazılır.
     func show(dawn goal: Float) {
         guard isOn, abs(goal - dawn) > 0.004 || (goal != dawn && (goal == 0 || goal == 1)) else { return }
@@ -81,7 +102,7 @@ final class NightSky {
             air.upload()
         }
         if let lights {
-            let exponent = Self.nightExponent + (Self.dawnExponent - Self.nightExponent) * goal
+            let exponent = Self.nightExponent + (Self.dawnExponent - Self.nightExponent) * goal + exposure * (1 - goal)
             let source: ImageBasedLightComponent.Source = goal == 0 ? .single(lights.night) : goal == 1 ? .single(lights.dawn)
                 : .blend(lights.night, lights.dawn, goal)
             probe.components.set(ImageBasedLightComponent(source: source, intensityExponent: exponent))

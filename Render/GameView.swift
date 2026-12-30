@@ -9,8 +9,10 @@ struct GameView: UIViewRepresentable {
     let isActive: Bool
     /// Menyu və nəticə açıqkən VoiceOver arxadakı küçəyə düşmür.
     let isReachable: Bool
+    /// Ana menyuda basılan əşya; gecə siyahısı açıqdırsa, başlıq silinmir.
+    let menu: MenuState
 
-    func makeUIView(context: Context) -> StreetARView { StreetARView(game: session, meter: meter) }
+    func makeUIView(context: Context) -> StreetARView { StreetARView(game: session, meter: meter, menu: menu) }
 
     func updateUIView(_ view: StreetARView, context: Context) {
         session.isFirstPerson = settings.isFirstPerson
@@ -26,6 +28,15 @@ final class StreetARView: ARView {
     private(set) var rig: CameraRig
     private let game: GameSession
     private let actors = NightActors()
+    private let menu: MenuState
+    private let menuScene = MenuScene()
+    private var menuTime: Float = 0
+    /// Başlığı silən barmağın son yeri.
+    private var wipePoint: SIMD2<Float>?
+    /// Mərhələ dəyişəndə kamera köhnə yerindən yumşaq keçir.
+    private var glideFrom: ViewPose?
+    private var glide: Float = 1
+    private var shownPhase = GameSession.Phase.menu
     private var snowMap: SnowColorMap?
     private let sound = SoundEngine()
     private let haptics = HapticEngine()
@@ -56,8 +67,9 @@ final class StreetARView: ARView {
     /// Əvvəlki kadrda kürəyin yükü, 0 qalxıbsa.
     private var carried: Float = 0
 
-    init(game: GameSession, meter: PerformanceMeter) {
+    init(game: GameSession, meter: PerformanceMeter, menu: MenuState) {
         self.game = game
+        self.menu = menu
         self.meter = meter
         let layout = game.layout
         street = StreetScene(layout: layout, street: game.plan.street)
@@ -67,6 +79,7 @@ final class StreetARView: ARView {
         environment.background = .color(UIColor(red: 0.03, green: 0.05, blue: 0.11, alpha: 1))
         scene.addAnchor(street.root)
         street.root.addChild(actors.root)
+        street.root.addChild(menuScene.root)
         accessibilityIdentifier = "street"
         // VoiceOver açıq olanda da barmaq birbaşa oyuna çatır.
         accessibilityLabel = "Küçə"
@@ -115,6 +128,7 @@ final class StreetARView: ARView {
         appliedQuality = quality
         street.apply(visualStep: visualStep, quality: quality)
         actors.visualStep = visualStep
+        menuScene.apply(visualStep: visualStep)
         environment.lighting.intensityExponent = visualStep >= 6 ? MoonShadow.ambientExponent : 0
     }
 
@@ -215,7 +229,7 @@ final class StreetARView: ARView {
     }()
     #endif
 
-    private var showsEyes: Bool { game.isFirstPerson && (game.phase == .menu || game.phase == .playing) }
+    private var showsEyes: Bool { game.isFirstPerson && game.phase != .morning && game.phase != .result }
 
     /// Səhər və nəticədə kamera yuxarı qalxır ki, bütün küçə görünsün.
     private func moveView(_ shovel: Shovel, speed: Float, dt: Float) {
@@ -232,8 +246,35 @@ final class StreetARView: ARView {
         let move = UIAccessibility.isReduceMotionEnabled ? 1 : dt / 0.9
         eyeBlend += min(max(blendGoal - eyeBlend, -move), move)
         let t = eyeBlend * eyeBlend * (3 - 2 * eyeBlend)
-        let now = ViewPose.mix(overhead, eyes, t)
+        var now = ViewPose.mix(overhead, eyes, t)
+        // Oyunun öz kamerası əvəzinə menyu və ya xəritənin tanıtımı.
+        let isStill = UIAccessibility.isReduceMotionEnabled
+        if game.phase == .menu {
+            menuTime += isStill ? 0 : dt
+            now = MenuStage.pose(time: menuTime)
+        } else if game.phase == .intro {
+            let share = game.introTime / GameSession.introLength
+            now = isStill ? MapTour.pose(0.5, layout: game.layout) : ViewPose.mix(MapTour.pose(min(share / 0.8, 1), layout: game.layout), now, MapTour.landing(share))
+        }
+        if game.phase != shownPhase {
+            // Tanıtımı kəsən oyunçu gözləmir, səhər və nəticə isə `eyeBlend` ilə qalxır.
+            let isMenuMove = game.phase == .menu || shownPhase == .menu || shownPhase == .intro
+            glide = isMenuMove && !isStill ? 0 : 1
+            glideFrom = pose
+            shownPhase = game.phase
+        }
+        if glide < 1, let from = glideFrom {
+            glide = min(glide + dt / (game.phase == .playing ? 0.7 : 1.7), 1)
+            now = ViewPose.mix(from, now, glide * glide * (3 - 2 * glide))
+        }
+        // Menyunun əşyaları kamera onların üstündən keçəndən sonra yox olur.
+        menuScene.root.isEnabled = game.phase == .menu || (game.phase == .intro && glide < 0.5)
+        if menuScene.root.isEnabled {
+            menuScene.pressed = menu.pressed
+            menuScene.update(dt: dt)
+        }
         pose = now
+        street.lowerWalls(game.phase == .menu ? 1 : t)
         street.apply(now)
         #if DEBUG
         if let look = Self.fixedLook { street.apply(look) }
@@ -244,7 +285,8 @@ final class StreetARView: ARView {
         street.particles?.update(from: game, pose: seen, mouth: street.shovel.mouth, dt: dt)
         let found = game.items.filter { $0.state == .found }.map { SIMD3($0.position.x, 0.08, $0.position.y) }
         post?.show(items: PostEffects.marks(found, pose: seen, aspect: Float(bounds.width / max(bounds.height, 1))))
-        street.shovel.arms.isEnabled = game.isFirstPerson && eyeBlend > 0.6
+        street.shovel.root.isEnabled = game.phase != .menu
+        street.shovel.arms.isEnabled = game.isFirstPerson && eyeBlend > 0.6 && game.phase != .menu && (game.phase != .intro || MapTour.landing(game.introTime / GameSession.introLength) > 0.8)
         street.moveShovel(to: shovel.position, heading: shovel.heading, isDown: shovel.isDown,
                           sway: sin(stride * 0.5) * 0.012 * bobAmount, dt: dt)
         if game.tool == .blower { street.shovel.aim(at: game.world.throwTarget, from: shovel.position, heading: shovel.heading, dt: dt) }
@@ -291,8 +333,26 @@ final class StreetARView: ARView {
         return (ground, roof)
     }
 
+    /// Başlıq lövhəsində barmağın yeri.
+    private func title(under touch: UITouch) -> SIMD2<Float>? {
+        guard let pose, bounds.height > 0 else { return nil }
+        let p = touch.location(in: self)
+        return MenuStage.titlePoint(ndc: [Float(p.x / bounds.width) * 2 - 1, 1 - Float(p.y / bounds.height) * 2], pose: pose, aspect: Float(bounds.width / bounds.height))
+    }
+
+    private func wipeTitle(_ touch: UITouch) {
+        guard let p = title(under: touch) else { wipePoint = nil; return }
+        if menuScene.wipe(from: wipePoint ?? p, to: p) { haptics.tap(intensity: 0.35, sharpness: 0.2) }
+        wipePoint = p
+    }
+
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
         guard touch == nil, let first = touches.first else { return }
+        if game.phase == .menu {
+            touch = first
+            return wipeTitle(first)
+        }
+        if game.phase == .intro { return game.skipIntro() }
         if game.isFirstPerson {
             touch = first
             stickOrigin = first.location(in: self)
@@ -306,6 +366,7 @@ final class StreetARView: ARView {
 
     override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
         guard let touch, touches.contains(touch) else { return }
+        if game.phase == .menu { return wipeTitle(touch) }
         if game.isFirstPerson { return dragged(to: touch.location(in: self)) }
         guard let p = points(under: touch) else { return }
         game.touchMoved(ground: p.ground, roof: p.roof)
@@ -314,6 +375,7 @@ final class StreetARView: ARView {
     override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
         guard let touch, touches.contains(touch) else { return }
         self.touch = nil
+        wipePoint = nil
         roofTouch = nil
         game.touchEnded()
     }

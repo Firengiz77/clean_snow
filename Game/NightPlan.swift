@@ -4,6 +4,8 @@ import simd
 /// Oyunun küçələri. Növbəti küçə hörmətlə açılır.
 enum Street: String, CaseIterable, Codable, Sendable {
     case old, narrow, market, last
+    /// Xəritəsi `Resources/maps.json`-dadır.
+    case quiet, bakery, school
 
     var name: String {
         switch self {
@@ -11,13 +13,14 @@ enum Street: String, CaseIterable, Codable, Sendable {
         case .narrow: "Dar döngə"
         case .market: "Bazar küçəsi"
         case .last: "Son ev"
+        case .quiet, .bakery, .school: StreetMap.all[self]?.name ?? ""
         }
     }
 
     /// Bu qədər hörmət yığanda açılır.
     var respect: Int {
         switch self {
-        case .old: 0
+        case .old, .quiet, .bakery, .school: 0
         case .narrow: 40
         case .market: 110
         case .last: 200
@@ -30,8 +33,12 @@ enum Street: String, CaseIterable, Codable, Sendable {
         case .narrow: .narrow
         case .market: .market
         case .last: .last
+        case .quiet, .bakery, .school: StreetMap.all[self]?.layout ?? .first
         }
     }
+
+    /// Xəritənin öz çətinliyi. Köhnə küçələrdə yoxdur.
+    var challenge: String? { StreetMap.all[self]?.challenge }
 }
 
 /// Bir gecənin planı, `Resources/nights.json`-dan oxunur.

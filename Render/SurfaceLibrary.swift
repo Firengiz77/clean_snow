@@ -53,6 +53,8 @@ enum SurfaceLibrary {
         case "gold": Finish(stains: "metal", roughness: 0.45, metallic: 1)
         case "leather": Finish(stains: "smooth", roughness: 0.9)
         case "paper": Finish(stains: "smooth", roughness: 1.2)
+        case "bread": Finish(stains: "smooth", roughness: 1.1)
+        case "sign_blue", "sign_red": Finish(stains: "painted", roughness: 0.7, clearcoat: 0.2)
         case "iron": Finish(stains: "metal", roughness: 0.75, metallic: 0.6)
         case "blade": Finish(stains: "blade", roughness: 0.85, metallic: 1)
         case "door_a", "door_b": Finish(stains: "painted", roughness: 0.6, clearcoat: 0.3)

@@ -98,14 +98,15 @@ final class SnowGrid {
 
     // MARK: Doldurma
 
-    func fill(kind kindAt: (SIMD2<Float>) -> SnowKind = { _ in .fresh }) {
+    /// `extra` başlanğıcda əlavə yığılan qardır, metr.
+    func fill(kind kindAt: (SIMD2<Float>) -> SnowKind = { _ in .fresh }, extra: (SIMD2<Float>) -> Float = { _ in 0 }) {
         for y in 0..<rows {
             for x in 0..<columns {
                 let i = y * columns + x
                 guard !blocked[i] else { continue }
                 let p = center(x, y)
                 let wave = sin(p.x * 1.7 + p.y * 0.6) * 0.6 + sin(p.y * 2.3 - p.x * 0.9) * 0.4
-                thickness[i] = max(0, config.initialThickness + config.initialVariation * wave)
+                thickness[i] = max(0, config.initialThickness + config.initialVariation * wave) + extra(p)
                 kind[i] = kindAt(p)
                 bonded[i] = kind[i] == .fresh ? 0 : thickness[i]
             }

@@ -204,7 +204,15 @@ struct SurfaceTests {
     @Test func airMatchesStreet() {
         let b = layout.bounds
         #expect(b.center == .zero && b.size / 2 == [6, 12])
-        #expect(StreetScene.lampRows == [-10.5, -3.5, 3.5, 10.5] && b.maxX + 0.25 - 1.1 == 5.15)
+        // Fənərlər teksturada 5 sm-dən dəqiq qalır (Air.h eyni hesabla açır).
+        for layout in Street.allCases.map(\.layout) {
+            #expect((3...StreetLamp.limit).contains(layout.lamps.count))
+            let pixels = NightSky.lampPixels(layout.lamps, layout.light)
+            for (lamp, c) in zip(layout.lamps, pixels) {
+                #expect(distance(SIMD3(Float(c.x) / 10 - 12.8, Float(c.y) / 50, Float(c.z) / 10 - 12.8), lamp.head) < 0.08)
+            }
+            #expect(pixels.count == StreetLamp.limit + 1 && (layout.lamps.count == 4 || pixels[3].y == 0))
+        }
     }
 
     /// Dumanın rəngi göyün üfüqüdür: gecə tünd, dan yerinin tərəfində isti.

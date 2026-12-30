@@ -28,7 +28,7 @@ struct SnowWorld {
 
     init(layout: StreetLayout, config: SnowConfig = SnowConfig()) {
         grid = SnowGrid(config: config) { layout.isBlocked($0) }
-        grid.fill { layout.snowKind(at: $0) }
+        grid.fill(kind: layout.snowKind, extra: layout.bank)
         dumps = layout.dumps
         shovel = Shovel(position: layout.shovelStart, config: config)
     }

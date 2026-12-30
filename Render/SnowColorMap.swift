@@ -35,8 +35,8 @@ final class SnowColorMap {
         let isDump = points.map { p in layout.dumps.contains { $0.contains(p) } }
         self.isDump = isDump
         groundColor = zip(points, isDump).map { p, dump in
-            if layout.road.contains(p) { return [38, 40, 46] }
-            if layout.sidewalk.contains(p) { return [84, 86, 94] }
+            if layout.isRoad(p) { return layout.marks.contains { $0.contains(p) } ? [196, 198, 200] : [38, 40, 46] }
+            if layout.isSidewalk(p) { return [84, 86, 94] }
             return dump ? [28, 66, 62] : [48, 52, 60]
         }
         for (i, c) in groundColor.enumerated() {
