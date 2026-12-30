@@ -37,7 +37,7 @@ Yer şeyderi `Render/Ground.metal`-da, modellərinki (addım 7-dən) `Render/Mod
 Kadrın üstündən keçən effektlər (bloom, rəng ayarı) `Render/PostEffects.swift` və `Render/Post.metal`-dadır.
 Material Blender-dəki adı ilə tanınır (`Render/SurfaceLibrary.swift`), naxışın ölçüsü `kit.py`-dəki `TILE`-dadır.
 
-Əvvəl/sonra şəkli üçün eyni kamera (DEBUG): `xcrun simctl launch "iPhone 17" com.sehereqeder.game -demo push -VISUAL_STEP 3` (`push`, `turn`, `car`, `back`, `ice`, `roof`, `find`, `walk`).
+Əvvəl/sonra şəkli üçün eyni kamera (DEBUG): `xcrun simctl launch "iPhone 17" com.sehereqeder.game -demo push -VISUAL_STEP 3` (`push`, `wall`, `again`, `turn`, `car`, `back`, `ice`, `roof`, `find`, `walk`).
 Hərəkətin ortasını eyni kadrda dayandırmaq üçün `-freeze 80` əlavə et.
 Göyün keçidini dondurmaq üçün `-dawn 0.5`, istənilən yerdən baxmaq üçün `-look x,y,z,dx,dy,dz` əlavə et.
 
@@ -53,7 +53,7 @@ Göyün keçidini dondurmaq üçün `-dawn 0.5`, istənilən yerdən baxmaq üç
 - İrəliləyiş `Game/Progress.swift`-dədir, `Application Support/progress.json`-a yazılır. Yeni sahə `decodeIfPresent` ilə oxunmalıdır.
 - Gecəni və ya hədləri dəyişəndə `CampaignTests` adi kürəklə hər gecənin keçildiyini botla yoxlayır.
 
-Tələlər: `.lit` `CustomMaterial`-da `clearcoat` yuvasının teksturası ağ oxunur, `custom` və ya `specular` yuvasını işlət. Göyün işığını yalnız `ImageBasedLightReceiverComponent` alan modellər görür, yeni əşya `NightSky.light`-dan keçməlidir. `renderCallbacks` aktiv kamera yaranmamış yazılsa, RealityKit çökür (`GameView.connectPost`).
+Tələlər: `.lit` `CustomMaterial`-da `clearcoat` yuvasının teksturası ağ oxunur, `custom` və ya `specular` yuvasını işlət. Göyün işığını yalnız `ImageBasedLightReceiverComponent` alan modellər görür, yeni əşya `NightSky.light`-dan keçməlidir. Dik qar üzündə tekstura yalnız yuxarıdan düşsə, zolaq kimi dartılır: `Ground.metal`-dakı `sideways` (triplanar) onu yandan salır. `renderCallbacks` aktiv kamera yaranmamış yazılsa, RealityKit çökür (`GameView.connectPost`).
 
 ## Səs, qrafika səviyyəsi, buraxılış
 
