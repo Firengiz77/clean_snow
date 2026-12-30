@@ -1,4 +1,4 @@
-# Səhərə qədər
+# Clean Snow
 
 iPhone üçün 3D oyun. Oyunçu gecə 04:00-dan 07:00-a qədər küçənin qarını barmaqla kürüyür.
 Əsas qayda: qar yox olmur, kürəyin qabağında yığılır və harasa tökülməlidir. Məqsəd ASMR kimi ləzzətli kürümədir.

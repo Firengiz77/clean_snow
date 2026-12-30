@@ -5,7 +5,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>az</string>
 	<key>CFBundleDisplayName</key>
-	<string>Səhərə qədər</string>
+	<string>Clean Snow</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>

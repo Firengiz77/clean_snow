@@ -2,7 +2,7 @@
 
 App Store Connect-də Azərbaycan dili üçün ayrıca yer yoxdur (Azərbaycan mağazası ingiliscə göstərir). Bu mətn sayt, sosial şəbəkə və dəstək səhifəsi üçündür.
 
-**Ad:** Səhərə qədər
+**Ad:** Clean Snow
 **Alt başlıq:** Gecə qarını kürü, izləri tap
 **Tanıtım mətni:** Saat dörddür. Küçə qar altındadır, hamı yatır. Kürəyi götür.
 

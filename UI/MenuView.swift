@@ -16,7 +16,7 @@ struct MenuView: View {
             VStack(spacing: 14) {
                 BalanceView(progress: campaign.progress)
                 Spacer(minLength: 0)
-                Text("Səhərə qədər").font(.largeTitle.bold()).accessibilityAddTraits(.isHeader)
+                Text("Clean Snow").font(.largeTitle.bold()).accessibilityAddTraits(.isHeader)
                 nights
                 card
                 Button(action: start) { Text("Gecəyə başla").frame(maxWidth: .infinity) }

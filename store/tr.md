@@ -1,6 +1,6 @@
 # Türkçe (App Store Connect: Turkish)
 
-**Ad:** Səhərə qədər: Kar Küreme
+**Ad:** Clean Snow: Kar Küreme
 **Alt başlık:** Gece karı küre, izleri bul
 **Tanıtım metni:** Saat dört. Sokak karın altında, herkes uyuyor. Küreği al.
 

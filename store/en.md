@@ -1,6 +1,6 @@
 # English (App Store Connect: English U.S. and English U.K.)
 
-**Name:** Səhərə qədər: Snow Shovel
+**Name:** Clean Snow: Snow Shovel
 **Subtitle:** Clear the street before dawn
 **Promotional text:** It's four in the morning. The street is under snow and everyone is asleep. Pick up the shovel.
 
