@@ -9,12 +9,15 @@ struct GameView: UIViewRepresentable {
     let isActive: Bool
     /// Menyu və nəticə açıqkən VoiceOver arxadakı küçəyə düşmür.
     let isReachable: Bool
+    /// Alət düyməsinin ekrandakı yeri, görünmürsə nil.
+    let toolButton: CGRect?
 
     func makeUIView(context: Context) -> StreetARView { StreetARView(game: session, meter: meter) }
 
     func updateUIView(_ view: StreetARView, context: Context) {
         session.isFirstPerson = settings.isFirstPerson
         view.apply(visualStep: settings.visualStep, choice: settings.quality)
+        view.toolButton = toolButton
         view.isAccessibilityElement = isReachable
         view.accessibilityElementsHidden = !isReachable
         view.setFeedback(sound: settings.isSoundOn, haptics: settings.isHapticsOn, isActive: isActive)
@@ -38,6 +41,12 @@ final class StreetARView: ARView {
     private var stickOrigin = CGPoint.zero
     /// Gözdən baxışda maşının qarına toxunan barmaq.
     private var roofTouch: (car: Int, start: CGPoint)?
+    /// Düyməni SwiftUI yox, küçə tutur: üstündən başlayan sürüşdürmə kürüməyə keçir, yalnız qısa və tərpənməz toxunuş siyahını açır.
+    var toolButton: CGRect?
+    private var tap: CGPoint?
+    private var tapStart: CFTimeInterval?
+    private let together = TogetherDelegate()
+    private static let tapSlop: CGFloat = 10, tapTime: TimeInterval = 0.4
     private var pose: ViewPose?
     private var appliedStep: Int?
     private var appliedQuality: GraphicsQuality?
@@ -71,8 +80,15 @@ final class StreetARView: ARView {
         // VoiceOver açıq olanda da barmaq birbaşa oyuna çatır.
         accessibilityLabel = "Küçə"
         accessibilityTraits = .allowsDirectInteraction
+        let recognizer = UITapGestureRecognizer(target: self, action: #selector(tapped))
+        recognizer.cancelsTouchesInView = false
+        recognizer.delegate = together
+        addGestureRecognizer(recognizer)
         if let snowMap { street.showSnow(snowMap, grid: game.world.grid) }
-        Task { [street] in await street.loadSky() }
+        Task { [street] in
+            await street.loadSky()
+            await street.warmTools()
+        }
         updates = scene.subscribe(to: SceneEvents.Update.self) { [weak self] event in
             self?.tick(Float(event.deltaTime))
         }
@@ -241,7 +257,7 @@ final class StreetARView: ARView {
         #else
         let seen = now
         #endif
-        street.particles?.update(from: game, pose: seen, mouth: street.shovel.mouth, dt: dt)
+        street.particles?.update(from: game, pose: seen, mouth: street.shovel.mouth, dt: dt * game.pace)
         let found = game.items.filter { $0.state == .found }.map { SIMD3($0.position.x, 0.08, $0.position.y) }
         post?.show(items: PostEffects.marks(found, pose: seen, aspect: Float(bounds.width / max(bounds.height, 1))))
         street.shovel.arms.isEnabled = game.isFirstPerson && eyeBlend > 0.6
@@ -293,12 +309,17 @@ final class StreetARView: ARView {
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
         guard touch == nil, let first = touches.first else { return }
+        let start = first.location(in: self)
+        tap = game.phase == .playing && toolButton?.contains(start) == true ? start : nil
+        tapStart = tap == nil ? nil : CACurrentMediaTime()
         if game.isFirstPerson {
             touch = first
-            stickOrigin = first.location(in: self)
-            roofTouch = roof(at: stickOrigin).map { ($0, stickOrigin) }
+            stickOrigin = start
+            roofTouch = tap == nil ? roof(at: start).map { ($0, start) } : nil
             return
         }
+        // Düymənin üstündə kürək hələ yerə qoyulmur: bəlkə bu, sadəcə toxunuşdur.
+        if tap != nil { touch = first; return }
         guard let p = points(under: first) else { return }
         touch = first
         game.touchBegan(ground: p.ground, roof: p.roof)
@@ -306,6 +327,12 @@ final class StreetARView: ARView {
 
     override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
         guard let touch, touches.contains(touch) else { return }
+        if let tap {
+            let p = touch.location(in: self)
+            guard hypot(p.x - tap.x, p.y - tap.y) > Self.tapSlop else { return }
+            self.tap = nil
+            tapStart = nil
+        }
         if game.isFirstPerson { return dragged(to: touch.location(in: self)) }
         guard let p = points(under: touch) else { return }
         game.touchMoved(ground: p.ground, roof: p.roof)
@@ -313,10 +340,29 @@ final class StreetARView: ARView {
 
     override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
         guard let touch, touches.contains(touch) else { return }
-        self.touch = nil
+        release()
+    }
+
+    /// Tərpənməz toxunuşu sistem çox vaxt `touchesCancelled` ilə bitirir, ona görə onu ayrıca tanıyıcı tutur.
+    @objc private func tapped(_ recognizer: UITapGestureRecognizer) {
+        guard let start = tapStart, toolButton?.contains(recognizer.location(in: self)) == true else { return }
+        tapStart = nil
+        if CACurrentMediaTime() - start < Self.tapTime { game.chooseTool() }
+    }
+
+    private func release() {
+        touch = nil
+        tap = nil
         roofTouch = nil
         game.touchEnded()
     }
 
-    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) { touchesEnded(touches, with: event) }
+    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
+        if let touch, touches.contains(touch) { release() }
+    }
+}
+
+/// Tanıyıcı başqalarına mane olmur və onlardan asılı qalmır. `ARView` özü delegat olduğu üçün ayrıca obyektdir.
+private final class TogetherDelegate: NSObject, UIGestureRecognizerDelegate {
+    func gestureRecognizer(_ recognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
 }

@@ -47,6 +47,17 @@ struct SnowWorld {
         if !isDriving { shovel.lift(from: grid) }
     }
 
+    /// Əldəki aləti dəyişir. Tiyənin saxladığı qar olduğu yerdə tökülür, havadakı qar uçmağa davam edir.
+    mutating func swapTool(to config: SnowConfig) -> Bool {
+        guard let new = shovel.swapped(to: config, isWalking: isDriving, on: grid) else { return false }
+        target = nil
+        steer = .zero
+        shovel.lift(from: grid)
+        grid.adopt(config)
+        shovel = new
+        return true
+    }
+
     mutating func update(dt: Float) {
         if isDriving {
             shovel.drive(dt: dt, input: steer, isRaised: isRaised, on: grid)

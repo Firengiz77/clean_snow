@@ -34,6 +34,12 @@ enum ModelLibrary {
 
     static func item(_ kind: LostItemKind) -> String { "item_" + kind.rawValue }
 
+    /// Modeli oyunu dayandırmadan əvvəlcədən oxuyur.
+    static func warm(_ name: Name) async {
+        guard cache[name.rawValue] == nil, let loaded = try? await Entity(named: name.rawValue, in: .main) else { return }
+        if cache[name.rawValue] == nil { cache[name.rawValue] = loaded }
+    }
+
     static func clone(_ name: Name) -> Entity? { clone(file: name.rawValue) }
 
     static func clone(file name: String) -> Entity? {

@@ -45,6 +45,46 @@ struct ToolsView: View {
     }
 }
 
+/// Dörd alət yan-yana: menyuda və gecənin ortasında eyni görünür. Alınmamış alət kilidlidir.
+struct ToolRow: View {
+    let progress: Progress
+    let current: Tool
+    let pick: (Tool) -> Void
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 8) {
+            ForEach(Tool.allCases) { tile($0) }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        // Dörd xana bir sıradadır: bundan iri yazı sığmır, adları VoiceOver oxuyur.
+        .dynamicTypeSize(...DynamicTypeSize.xLarge)
+    }
+
+    private func tile(_ tool: Tool) -> some View {
+        let isOwned = progress.tools.contains(tool), isCurrent = tool == current
+        return Button { pick(tool) } label: {
+            VStack(spacing: 4) {
+                Image(systemName: isOwned ? tool.symbol : "lock.fill").font(.title3).frame(height: 26)
+                Text(tool.name).font(.caption.bold())
+                Text(isOwned ? tool.strength : "\(tool.price) ₼").font(.caption2).foregroundStyle(.secondary)
+            }
+            .multilineTextAlignment(.center)
+            .lineLimit(2)
+            .minimumScaleFactor(0.7)
+            .padding(.horizontal, 4)
+            .padding(.vertical, 8)
+            .frame(maxWidth: .infinity, minHeight: 84, maxHeight: .infinity)
+            .background(isCurrent ? AnyShapeStyle(.tint.opacity(0.45)) : AnyShapeStyle(.white.opacity(0.1)), in: .rect(cornerRadius: 12))
+            .opacity(isOwned ? 1 : 0.85)
+        }
+        .buttonStyle(.plain)
+        .disabled(!isOwned)
+        .accessibilityLabel(isOwned ? "\(tool.name), \(tool.strength)" : "\(tool.name), kilidlidir, \(tool.price) manat")
+        .accessibilityIdentifier("pick-\(tool.rawValue)")
+        .accessibilityAddTraits(isCurrent ? .isSelected : [])
+    }
+}
+
 struct CollectionView: View {
     let progress: Progress
 

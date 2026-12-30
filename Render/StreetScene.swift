@@ -80,6 +80,18 @@ final class StreetScene {
         sky.light(shovel.root)
     }
 
+    /// Alətlərin modeli və teksturası əvvəlcədən hazırlanır ki, gecənin ortasında dəyişəndə kadr ilişməsin.
+    func warmTools() async {
+        for tool in Tool.allCases {
+            let names = ModelLibrary.tool(tool)
+            for name in [names.body, names.arms] + (tool == .blower ? [.chute] : []) {
+                await ModelLibrary.warm(name)
+                if let copy = ModelLibrary.clone(name) { SurfaceLibrary.dress(copy, visualStep: visualStep) }
+                await Task.yield()
+            }
+        }
+    }
+
     /// Qarın rəng xəritəsini göstərən düz səth.
     func showSnow(_ map: SnowColorMap, grid: SnowGrid) {
         let size = layout.bounds.size

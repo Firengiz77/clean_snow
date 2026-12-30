@@ -13,6 +13,8 @@ final class GameSession {
     private(set) var items: [LostItem] = []
     private(set) var result: NightResult?
     private(set) var showsHint = false
+    /// Alət siyahısı açıqdır: vaxt yavaşlayır, kürək dayanır.
+    private(set) var isChoosingTool = false
     /// Hər yeni gecədə artır ki, görüntü sıfırlansın.
     private(set) var nightID = 0
 
@@ -99,6 +101,7 @@ final class GameSession {
         clockText = clock.text
         showsHint = true
         isPaused = false
+        isChoosingTool = false
         nightID += 1
         phase = .playing
     }
@@ -106,6 +109,7 @@ final class GameSession {
     func pause() {
         guard phase == .playing || phase == .morning else { return }
         touchEnded()
+        isChoosingTool = false
         isPaused = true
     }
 
@@ -116,7 +120,33 @@ final class GameSession {
         touchEnded()
         tutorial = nil
         isPaused = false
+        isChoosingTool = false
         phase = .menu
+    }
+
+    // MARK: Alət
+
+    /// Siyahı açıq olanda oyun vaxtının sürəti.
+    static let choosingPace: Float = 0.12
+    var pace: Float { isChoosingTool ? Self.choosingPace : 1 }
+
+    func chooseTool() {
+        guard acceptsTouch else { return }
+        touchEnded()
+        isChoosingTool = true
+    }
+
+    func stopChoosing() { isChoosingTool = false }
+
+    /// Gecənin ortasında alət dəyişir. Qar yerində qalır.
+    @discardableResult
+    func change(to new: Tool) -> Bool {
+        guard phase == .playing, !isPaused else { return false }
+        guard new != tool else { return true }
+        touchEnded()
+        guard world.swapTool(to: new.config) else { return false }
+        tool = new
+        return true
     }
 
     private var dumpVolume: Float {
@@ -141,21 +171,23 @@ final class GameSession {
 
     // MARK: Toxunuş
 
+    private var acceptsTouch: Bool { phase == .playing && !isPaused && !isChoosingTool }
+
     /// Gözdən baxışda barmağın sürüşməsi: x dönmə, y irəli/geri.
     func steer(_ input: SIMD2<Float>) {
-        guard phase == .playing, !isPaused else { return }
+        guard acceptsTouch else { return }
         world.steer = simd_clamp(input, SIMD2(repeating: -1), SIMD2(repeating: 1))
     }
 
     /// Yaxındakı maşının qarını göstərilən tərəfə itələyir.
     func pushRoof(car: Int, swipe: SIMD2<Float>) {
-        guard phase == .playing, !isPaused else { return }
+        guard acceptsTouch else { return }
         _ = roofs[car].push(swipe, on: world.grid, rules: rules)
     }
 
     /// `ground` yerdəki, `roof` maşın damı hündürlüyündəki nöqtədir.
     func touchBegan(ground: SIMD2<Float>, roof: SIMD2<Float>) {
-        guard phase == .playing, !isPaused else { return }
+        guard acceptsTouch else { return }
         if let car = roofs.firstIndex(where: { $0.state == .resting && $0.car.contains(roof) }) {
             roofTouch = (car, roof)
         } else {
@@ -164,7 +196,7 @@ final class GameSession {
     }
 
     func touchMoved(ground: SIMD2<Float>, roof: SIMD2<Float>) {
-        guard phase == .playing, !isPaused else { return }
+        guard acceptsTouch else { return }
         if let touch = roofTouch {
             let swipe = roof - touch.start
             if length(swipe) > 0.4 {
@@ -193,7 +225,7 @@ final class GameSession {
     func update(dt rawDt: Float) {
         landedRoofs = []
         guard !isPaused, phase == .playing || phase == .morning else { return }
-        let dt = min(max(rawDt, 0), 0.25)
+        let dt = min(max(rawDt, 0), 0.25) * pace
         let before = world.shovel
         world.snowRate = phase == .playing ? plan.fall / rules.duration : 0
         world.update(dt: dt)
@@ -251,6 +283,7 @@ final class GameSession {
 
     private func startMorning() {
         touchEnded()
+        isChoosingTool = false
         world.landAll()
         check()
         showsHint = false

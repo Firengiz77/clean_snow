@@ -47,6 +47,8 @@ Göyün keçidini dondurmaq üçün `-dawn 0.5`, istənilən yerdən baxmaq üç
 
 - Gecələr `Resources/nights.json`-dadır (`Game/NightPlan.swift`), küçələr `Game/StreetLayout.swift`-də. Bütün küçələrin ölçüsü 12 x 24 m qalmalıdır, `Air.h` və `Ground.metal` ona bağlıdır.
 - Alətin bütün fərqi `Tool.config`-dədir (`hardBite`, `iceBite`, `bladeWidth`, `throwReach`), səsi `ShovelFeel`-dədir.
+- Alət gecənin ortasında `GameSession.change(to:)` ilə dəyişir, qar şəbəkəsi eyni qalır (`SnowWorld.swapTool`). Siyahı açıq olanda vaxt `pace` qədər yavaşlayır. Hər alət öz işində birinci olmalıdır: `everyToolWinsAtItsOwnJob`.
+- HUD-dakı alət düyməsinin toxunuşunu SwiftUI yox, `StreetARView` tutur (`toolButton`, `tap`): üstündən başlayan sürüşdürmə kürüməyə keçməlidir.
 - `SnowGrid.bonded` qarın yerə bərkimiş hissəsidir: özü sürüşmür, yalnız alət qoparır. Yağan qar `fallen`-də sayılır, qarüfürənin atdığı `SnowWorld.airborne`-dadır.
 - İrəliləyiş `Game/Progress.swift`-dədir, `Application Support/progress.json`-a yazılır. Yeni sahə `decodeIfPresent` ilə oxunmalıdır.
 - Gecəni və ya hədləri dəyişəndə `CampaignTests` adi kürəklə hər gecənin keçildiyini botla yoxlayır.

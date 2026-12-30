@@ -29,6 +29,43 @@ struct Shovel {
         self.config = config
     }
 
+    /// Eyni yerdə başqa alət. Geniş tiyə maşının yanına sığmırsa, ən yaxın sığan yerə çəkilir. Yer yoxdursa nil.
+    func swapped(to config: SnowConfig, isWalking: Bool, on grid: SnowGrid) -> Shovel? {
+        var new = Shovel(position: position, config: config)
+        new.heading = heading
+        if new.fits(position, heading, grid) { return new }
+
+        let start = body
+        /// Oyunçu maşının içindən keçib o biri tərəfə düşməməlidir.
+        func isReachable(_ p: SIMD2<Float>) -> Bool {
+            guard isWalking else { return true }
+            guard new.bodyFits(p, grid) else { return false }
+            let n = max(1, Int((distance(start, p) / config.cellSize).rounded(.up)))
+            return !bodyFits(start, grid) || (0...n).allSatisfy { grid.freeIndex(at: start + (p - start) * Float($0) / Float(n)) != nil }
+        }
+        var best = Float.infinity
+        for turn in 0...24 {
+            // 0, 15, -15, 30, ... dərəcə: mümkün qədər az dönür.
+            let angle = Float((turn + 1) / 2) * .pi / 12 * (turn % 2 == 0 ? -1 : 1)
+            let h = SIMD2<Float>(heading.x * cos(angle) - heading.y * sin(angle), heading.x * sin(angle) + heading.y * cos(angle))
+            for ring in 0...20 {
+                let far = Float(ring) * 0.15, cost = far + abs(angle) * 0.6
+                guard cost < best else { break }
+                for k in 0..<(ring == 0 ? 1 : 16) {
+                    let a = Float(k) * .pi / 8
+                    // Gözdən baxışda adam yerində qalır, alət onun ətrafında dönür.
+                    let shift = SIMD2(cos(a), sin(a)) * far, p = isWalking ? start + shift + h * config.bodyReach : position + shift
+                    guard new.fits(p, h, grid), isReachable(p - h * config.bodyReach) else { continue }
+                    new.position = p
+                    new.heading = h
+                    best = cost
+                    break
+                }
+            }
+        }
+        return best.isFinite ? new : nil
+    }
+
     private var side: SIMD2<Float> { [-heading.y, heading.x] }
 
     /// Barmaq toxunanda kürək oraya qoyulur. Maneənin üstünə qoyulmur.
